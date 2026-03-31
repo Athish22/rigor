@@ -4,11 +4,11 @@ from owlready2 import get_ontology, Thing, ObjectProperty, DataProperty, types
 from typing import Dict, List, Generator
 from owlready2 import DataProperty, ObjectProperty, Ontology, get_namespace
 from langchain_community.document_loaders import DirectoryLoader
-from langchain.text_splitter import RecursiveCharacterTextSplitter
+from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.vectorstores import FAISS
 import warnings
-from tqdm import tqdm  
+from tqdm import tqdm  # for progress bar
 
 # Configure Owlready2 to be more tolerant
 warnings.filterwarnings("ignore", category=UserWarning, module="owlready2")
@@ -18,7 +18,7 @@ def load_schema_from_json(json_path):
         schema = json.load(f)
     return schema
 
-def create_document_retriever(docs_path, chunk_size=1000, chunk_overlap=200):
+def create_document_retriever(docs_path, chunk_size=1000, chunk_overlap=200): #originally 1000, 200
     """Process documents and return query-based chunk retriever"""
     try:
         print("Loading documents...")
