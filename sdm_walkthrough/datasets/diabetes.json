@@ -1,0 +1,10 @@
+{
+  "title": "Diabetes progression",
+  "description": "Baseline patient measurements. Predict a disease-progression score one year later (25 to 346).",
+  "source": "scikit-learn (Efron et al., 2004)",
+  "task": "regression",
+  "target": "progression",
+  "display_only": [],
+  "n_context": 300,
+  "n_query": 142
+}

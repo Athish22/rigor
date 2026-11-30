@@ -1,0 +1,10 @@
+{
+  "title": "Wine cultivar",
+  "description": "Chemical analysis of Italian wines. Predict which of three grape cultivars it came from.",
+  "source": "scikit-learn (UCI Wine)",
+  "task": "classification",
+  "target": "cultivar",
+  "display_only": [],
+  "n_context": 100,
+  "n_query": 78
+}

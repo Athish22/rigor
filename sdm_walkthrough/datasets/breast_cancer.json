@@ -1,0 +1,10 @@
+{
+  "title": "Breast cancer diagnosis",
+  "description": "Cell-nucleus measurements from breast-mass biopsies. Predict malignant vs benign.",
+  "source": "scikit-learn (Wisconsin Diagnostic Breast Cancer); NVIDIA SDM quickstart",
+  "task": "classification",
+  "target": "diagnosis",
+  "display_only": [],
+  "n_context": 300,
+  "n_query": 269
+}

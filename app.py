@@ -1,18 +1,50 @@
 """
-======================================
+RIGOR Pipeline
+=================================================
+
+This implementation is designed to match the RIGOR algorithm as described in the paper:
+
+1. FK-guided traversal with parent/reference tables processed before children.
+2. Deterministic Direct Mapping is always merged first, guaranteeing schema coverage.
+3. Context is retrieved per iteration from the current growing core ontology, documents, and external ontologies.
+4. Gen-LLM produces semantic enrichment deltas, not schema coverage from scratch.
+5. Judge-LLM validates/corrects deltas before merge.
+6. Parsed graph is validated deterministically after parsing so the final OWL matches the checked artifact.
+7. Required RIGOR constructs are represented/preserved where practical in RDFLib.
+
 Set OPENROUTER_API_KEY before running:
-    Windows : set OPENROUTER_API_KEY=your_key_here
+    Windows PowerShell: $env:OPENROUTER_API_KEY="your_key_here"
+    Linux/macOS       : export OPENROUTER_API_KEY="your_key_here"
 """
 
-import json
-import re
-import os
-import requests
-import warnings
-from datetime import datetime, timezone         
-from typing import Dict, List, Any
 
-from rdflib import Graph, Namespace, URIRef, RDF, RDFS, OWL, XSD  
+from __future__ import annotations
+import os
+os.environ["TOKENIZERS_PARALLELISM"] = "false"
+os.environ["OMP_NUM_THREADS"] = "1"
+os.environ["MKL_NUM_THREADS"] = "1"
+os.environ["OPENBLAS_NUM_THREADS"] = "1"
+os.environ["VECLIB_MAXIMUM_THREADS"] = "1"
+os.environ["NUMEXPR_NUM_THREADS"] = "1"
+os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
+os.environ["PYTORCH_ENABLE_MPS_FALLBACK"] = "1"
+import json
+
+import re
+import time
+import warnings
+from collections import defaultdict, deque
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Set, Tuple
+
+import chardet
+#import faiss
+import numpy as np
+from openai import OpenAI
+from rdflib import BNode, Graph, Literal, Namespace, RDF, RDFS, OWL, XSD, URIRef
+from sentence_transformers import SentenceTransformer
 
 warnings.filterwarnings("ignore")
 
@@ -20,511 +52,1907 @@ warnings.filterwarnings("ignore")
 # CONFIGURATION
 # =========================================================
 
-SCHEMA_PATH        = "path_to_schema"
-DOCS_PATH          = "path_to_docs"
-ONTOLOGY_PATH      = "path_external_ontologies"
-CORE_OWL_PATH      = "path_to_core_ontology"
-OUTPUT_PATH        = "./enriched_ontology_anthropic.owl"
-DIRECT_MAPPINGS_DIR = "./direct_mappings"
-ONTOLOGY_IRI       = "http://example.org/ontology"
+BASE_PATH = Path(__file__).resolve().parent
 
+SCHEMA_PATH = BASE_PATH / "sql_schema" / "schema_chinook.json"
+DOCS_PATH = BASE_PATH / "documents"
+ONTOLOGY_PATH = BASE_PATH / "external_ontologies"
+CORE_OWL_PATH = BASE_PATH / "core_ontology" / "core.owl"
+OUTPUT_PATH = "output/claude/enriched_ontology.owl"
+DIRECT_MAPPINGS_DIR = "output/direct_mappings"
 
-# =========================================================
-# SQL -> XSD DATATYPE MAPPING
-# =========================================================
+ONTOLOGY_IRI = "http://example.org/ontology"
+BASE = Namespace(f"{ONTOLOGY_IRI}#")
+PROV = Namespace("http://www.w3.org/ns/prov#")
+SKOS = Namespace("http://www.w3.org/2004/02/skos/core#")
 
-SQL_TO_XSD = {
-    "INTEGER":"xsd:integer","INT":"xsd:integer","SMALLINT":"xsd:integer",
-    "BIGINT":"xsd:integer","TINYINT":"xsd:boolean","BOOLEAN":"xsd:boolean",
-    "BOOL":"xsd:boolean","FLOAT":"xsd:float","DOUBLE":"xsd:double",
-    "DECIMAL":"xsd:decimal","NUMERIC":"xsd:decimal","TEXT":"xsd:string",
-    "VARCHAR":"xsd:string","CHAR":"xsd:string","CLOB":"xsd:string",
-    "TIMESTAMP":"xsd:dateTime","DATETIME":"xsd:dateTime","DATE":"xsd:date",
-    "TIME":"xsd:time","BLOB":"xsd:base64Binary",
+MAX_JUDGE_RETRIES = 2
+SCHEMA_META_KEY = "_meta"
+EMBED_MODEL_NAME = "all-MiniLM-L6-v2"
+SENT_MODEL: Optional[SentenceTransformer] = None
+
+OPENROUTER_SITE_URL = os.getenv("OPENROUTER_SITE_URL", "http://localhost")
+OPENROUTER_APP_NAME = os.getenv("OPENROUTER_APP_NAME", "RIGOR-SemanticEnrichment")
+MODELS = {
+    "claude":   "anthropic/claude-opus-4-6",
+    "mistral":  "mistralai/mistral-small-24b-instruct-2501",
+    "deepseek": "deepseek/deepseek-chat",
 }
 
-def get_xsd_type(sql_type):
-    return SQL_TO_XSD.get(str(sql_type).upper().split("(")[0].strip(), "xsd:string")
 
-def to_class_name(name):
-    return "".join(p.capitalize() for p in name.split("_"))
+DEFAULT_MODEL = "anthropic/claude-opus-4-6"
+
+# OpenAI-compatible providers. The SQL scripts keep using OpenRouter; text mode defaults to Nebius.
+PROVIDERS = {
+    "openrouter": {"base_url": "https://openrouter.ai/api/v1", "key_env": "OPENROUTER_API_KEY"},
+    "nebius": {"base_url": "https://api.tokenfactory.nebius.com/v1/", "key_env": "NEBIUS_API_KEY"},
+}
+
+ETL_PREFIXES = ("s_",)
+ETL_EXACT = {"s_ColLineage", "s_Generation", "s_GUID", "s_Lineage"}
+
+SQL_TO_XSD = {
+    "INTEGER": XSD.integer,
+    "INT": XSD.integer,
+    "SMALLINT": XSD.integer,
+    "BIGINT": XSD.integer,
+    "TINYINT": XSD.boolean,
+    "BOOLEAN": XSD.boolean,
+    "BOOL": XSD.boolean,
+    "FLOAT": XSD.float,
+    "DOUBLE": XSD.double,
+    "DECIMAL": XSD.decimal,
+    "NUMERIC": XSD.decimal,
+    "TEXT": XSD.string,
+    "VARCHAR": XSD.string,
+    "CHAR": XSD.string,
+    "CLOB": XSD.string,
+    "TIMESTAMP": XSD.dateTime,
+    "DATETIME": XSD.dateTime,
+    "DATE": XSD.date,
+    "TIME": XSD.time,
+    "YEAR": XSD.gYear,
+    "URI": XSD.anyURI,
+    "BLOB": XSD.base64Binary,
+}
+
+XSD_NAME_TO_URI = {
+    "string": XSD.string,
+    "integer": XSD.integer,
+    "int": XSD.integer,
+    "float": XSD.float,
+    "boolean": XSD.boolean,
+    "bool": XSD.boolean,
+    "datetime": XSD.dateTime,
+    "dateTime": XSD.dateTime,
+    "date": XSD.date,
+    "time": XSD.time,
+    "decimal": XSD.decimal,
+    "double": XSD.double,
+    "base64Binary": XSD.base64Binary,
+    "gYear": XSD.gYear,
+    "anyURI": XSD.anyURI,
+}
 
 # =========================================================
-# SCHEMA LOADING & PARSING
+# DATA MODEL
 # =========================================================
 
-def load_schema_from_json(path):
-    with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+@dataclass(frozen=True)
+class ForeignKey:
+    column: str
+    references_table: str
+    references_column: str
+    # Optional relation name (text mode). When set, it names the ObjectProperty
+    # instead of the FK-column heuristic, so several relations to one target don't collide.
+    predicate: Optional[str] = None
 
-def parse_table(table_name, table_value):
-    columns, foreign_keys = {}, {}
-    if "columns" in table_value and isinstance(table_value["columns"], dict):
-        columns = table_value["columns"]
-        for fk in table_value.get("foreign_keys", []):
-            col, ref_table, ref_col = fk.get("column"), fk.get("references_table"), fk.get("references_column")
-            if col and ref_table and ref_col:
-                foreign_keys[col] = (ref_table, ref_col)
+@dataclass
+class Column:
+    name: str
+    raw_type: Any
+    xsd_type: URIRef
+    nullable: Optional[bool] = None
+    unique: bool = False
+    primary_key: bool = False
+    source: Dict[str, Any] = field(default_factory=dict)
+
+@dataclass
+class Table:
+    name: str
+    columns: Dict[str, Column]
+    foreign_keys: List[ForeignKey]
+
+Schema = Dict[str, Table]
+
+# =========================================================
+# GENERAL HELPERS
+# =========================================================
+
+def ensure_namespaces(g: Graph) -> None:
+    g.bind("", BASE)
+    g.bind("owl", OWL)
+    g.bind("xsd", XSD)
+    g.bind("rdfs", RDFS)
+    g.bind("prov", PROV)
+    g.bind("skos", SKOS)
+
+
+def uri(local_name: str) -> URIRef:
+    return BASE[safe_local_name(local_name)]
+
+
+def safe_local_name(name: str) -> str:
+    """Make a string safe enough for use as a local IRI name."""
+    s = str(name).strip()
+    s = re.sub(r"[^A-Za-z0-9_\-]", "_", s)
+    s = re.sub(r"_+", "_", s)
+    return s or "Unnamed"
+
+
+def to_class_name(name: str) -> str:
+    parts = re.split(r"[_\s\-]+", str(name).strip())
+    return "".join(p[:1].upper() + p[1:] for p in parts if p) or "UnnamedClass"
+
+
+def humanize_identifier(name: str) -> str:
+    s = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(name))
+    s = s.replace("_", " ").replace("-", " ")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def is_etl_column(col_name: str) -> bool:
+    return col_name in ETL_EXACT or any(col_name.startswith(p) for p in ETL_PREFIXES)
+
+
+def sql_type_base(sql_type: Any) -> str:
+    if isinstance(sql_type, dict):
+        value = sql_type.get("type") or sql_type.get("datatype") or sql_type.get("data_type") or sql_type.get("sql_type") or "TEXT"
     else:
-        columns = table_value
-    return columns, foreign_keys
+        value = sql_type
+    return str(value).upper().split("(")[0].strip()
 
-def detect_primary_key(table_name, columns):
-    col_names = list(columns.keys())
-    if "id" in col_names: return "id"
-    for c in [f"{table_name}_id", f"{table_name.rstrip('s')}_id"]:
-        if c in col_names: return c
-    for col, dtype in columns.items():
-        if get_xsd_type(dtype) == "xsd:integer": return col
-    return col_names[0]
 
-def infer_foreign_keys(table_name, columns, all_tables, pk_index):
-    own_pk = pk_index[table_name]
-    fks = {}
-    for col, dtype in columns.items():
-        if str(dtype).upper() == "TINYINT": continue
-        if get_xsd_type(dtype) != "xsd:integer": continue
-        if col == own_pk: continue
-        parent = None
-        if col.endswith("_id"):
-            base = col[:-3]
-            if base in all_tables and base != table_name: parent = base
-        if parent is None and col.endswith("id") and not col.endswith("_id"):
-            base = col[:-2]
-            if base in all_tables and base != table_name: parent = base
-        if parent is None and col in all_tables and col != table_name: parent = col
-        if parent:
-            fks[col] = (parent, pk_index.get(parent, f"{parent}_id"))
-    return fks
+def get_xsd_type(sql_type: Any) -> URIRef:
+    return SQL_TO_XSD.get(sql_type_base(sql_type), XSD.string)
 
-# =========================================================
-# EXTRACT RELEVANT SCHEMA SUBSET
-# =========================================================
 
-def extract_relevant_schema(table_name, full_schema):
-    relevant = {table_name: full_schema[table_name]}
-    for fk in full_schema[table_name].get("foreign_keys", []):
-        ref = fk.get("references_table")
-        if ref and ref in full_schema:
-            relevant[ref] = full_schema[ref]
-    return json.dumps(relevant, indent=2)
+def fix_date_type(col_name: str, xsd_type: URIRef) -> URIRef:
+    lower = col_name.lower()
+    if xsd_type in {XSD.float, XSD.double, XSD.decimal, XSD.string}:
+        if any(tok in lower for tok in ["datetime", "timestamp", "created_at", "updated_at"]):
+            return XSD.dateTime
+        if "date" in lower:
+            return XSD.date
+        if lower.endswith("time") or "_time" in lower:
+            return XSD.time
+    return xsd_type
 
-# =========================================================
-# DIRECT MAPPING + MANCHESTER GENERATOR
-# =========================================================
 
-def generate_manchester(schema, ontology_iri):
-    timestamp = datetime.now(timezone.utc).isoformat()   
-    parsed = {}
-    for tname, tval in schema.items():
-        cols, fks = parse_table(tname, tval)
-        parsed[tname] = {"columns": cols, "fks": fks}
-    pk_index = {t: detect_primary_key(t, parsed[t]["columns"]) for t in parsed}
-    all_tables = set(parsed.keys())
-    for tname, data in parsed.items():
-        if not data["fks"]:
-            data["fks"] = infer_foreign_keys(tname, data["columns"], all_tables, pk_index)
+def xsd_prefixed(x: URIRef) -> str:
+    for name, u in XSD_NAME_TO_URI.items():
+        if u == x:
+            return f"xsd:{name}"
+    return "xsd:string"
 
-    lines = [
-        "Prefix: xsd:  <http://www.w3.org/2001/XMLSchema#>",
-        "Prefix: prov: <http://www.w3.org/ns/prov#>",
-        "Prefix: owl:  <http://www.w3.org/2002/07/owl#>",
-        "", f"Ontology: <{ontology_iri}>", "",
-        "Annotations:",
-        f'    prov:generatedAtTime "{timestamp}"^^xsd:dateTime,',
-        "    prov:wasGeneratedBy :DirectMappingActivity", "",
-    ]
-    for tname, data in parsed.items():
-        cn, cols, fks, pk = to_class_name(tname), data["columns"], data["fks"], pk_index[tname]
-        lines += [f"Class: {cn}", f"    HasKey: {pk}", ""]
-        for col, (ref_table, _) in fks.items():
-            lines += [f"ObjectProperty: has{to_class_name(ref_table)}",
-                      f"    Domain: {cn}", f"    Range:  {to_class_name(ref_table)}", ""]
-        for col, dtype in cols.items():
-            if col == pk or col in fks: continue
-            lines += [f"DataProperty: {col}", f"    Domain: {cn}",
-                      f"    Range:  {get_xsd_type(dtype)}", ""]
-    lines += [
-        "Individual: DirectMappingActivity", "    Types: prov:Activity",
-        "    Facts:", "        prov:used SchemaJSON,",
-        "        prov:wasAssociatedWith OntologyGeneratorScript", "",
-        "Individual: SchemaJSON", "    Types: prov:Entity", "",
-        "Individual: OntologyGeneratorScript", "    Types: prov:SoftwareAgent", "",
-    ]
-    return "\n".join(lines)
 
-def generate_direct_mapping(table_name, full_schema):
-    """Generate Manchester Syntax for a single table + its FK targets."""
-    sub_schema = {table_name: full_schema[table_name]}
-    for fk in full_schema[table_name].get("foreign_keys", []):
-        ref = fk.get("references_table")
-        if ref and ref in full_schema:
-            sub_schema[ref] = full_schema[ref]
-    return generate_manchester(sub_schema, ONTOLOGY_IRI)
+def parse_bool(value: Any) -> Optional[bool]:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return value.lower() in {"true", "yes", "1", "not null", "non-null"}
+    return bool(value)
 
-# =========================================================
-# DOCUMENT RETRIEVER
-# =========================================================
 
-class SimpleDocumentLoader:
-    def __init__(self, docs_path):
-        self.docs_path = docs_path
-        self.documents = []
+def normalize_column(col_name: str, col_value: Any) -> Column:
+    meta = col_value if isinstance(col_value, dict) else {}
+    xsd = fix_date_type(col_name, get_xsd_type(col_value))
+    primary = bool(meta.get("primary_key") or meta.get("pk") or meta.get("is_primary_key"))
+    unique = bool(meta.get("unique") or meta.get("is_unique"))
+    nullable = parse_bool(meta.get("nullable"))
+    if meta.get("not_null") is True or meta.get("required") is True:
+        nullable = False
+    return Column(
+        name=col_name,
+        raw_type=col_value,
+        xsd_type=xsd,
+        nullable=nullable,
+        unique=unique,
+        primary_key=primary,
+        source=dict(meta),
+    )
 
-    def load(self):
-        print(f"Loading documents from {self.docs_path}...")
-        if not os.path.exists(self.docs_path):
-            print(f"  Warning: path not found: {self.docs_path}")
-            return self.documents
-        for root, _, files in os.walk(self.docs_path):
-            for file in files:
-                fp = os.path.join(root, file)
-                try:
-                    if file.endswith((".txt", ".md", ".csv", ".json")):
-                        content = open(fp, "r", encoding="utf-8", errors="ignore").read()
-                        self.documents.append({"content": content, "metadata": {"source": file}})
-                    elif file.endswith(".docx"):
-                        try:
-                            import docx
-                            content = "\n".join(p.text for p in docx.Document(fp).paragraphs)
-                            self.documents.append({"content": content, "metadata": {"source": file}})
-                        except ImportError:
-                            print(f"  Skipping {file} (python-docx not installed)")
-                    elif file.endswith(".pdf"):
-                        try:
-                            import PyPDF2
-                            with open(fp, "rb") as f:
-                                content = "".join(p.extract_text() for p in PyPDF2.PdfReader(f).pages)
-                            self.documents.append({"content": content, "metadata": {"source": file}})
-                        except ImportError:
-                            print(f"  Skipping {file} (PyPDF2 not installed)")
-                except Exception as e:
-                    print(f"  Error: {file}: {e}")
-        print(f"Loaded {len(self.documents)} documents")
-        return self.documents
 
-def create_document_retriever(docs_path):
-    documents = SimpleDocumentLoader(docs_path).load()
-    def retrieve(query, top_k=3):
-        q = query.lower()
-        scored = sorted(
-            [(sum(d["content"].lower().count(w) for w in q.split() if len(w) > 2), d["content"])
-             for d in documents if any(w in d["content"].lower() for w in q.split() if len(w) > 2)],
-            reverse=True
-        )
-        return [s[1] for s in scored[:top_k]]
-    return retrieve
+def load_schema_from_json(path: Path | str) -> Schema:
+    with open(path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
 
-# =========================================================
-# ONTOLOGY PROCESSOR
-# =========================================================
+    schema: Schema = {}
+    for table_name, table_value in raw.items():
+        if table_name == SCHEMA_META_KEY:
+            continue  # text-mode metadata (is_a, definitions, evidence); see load_schema_meta()
+        if isinstance(table_value, dict) and "columns" in table_value:
+            raw_columns = table_value.get("columns", {})
+            raw_fks = table_value.get("foreign_keys", [])
+        else:
+            raw_columns = table_value
+            raw_fks = []
 
-def create_ontology_processor(ontology_path):
-    def get_info(class_name):
-        info = []
-        if not os.path.exists(ontology_path):
-            return [f"Path not found: {ontology_path}"]
-        base = Namespace("http://example.org/ontology#")
-        for root, _, files in os.walk(ontology_path):
-            for file in files:
-                if not file.endswith((".owl", ".rdf", ".ttl")): continue
-                try:
-                    g = Graph()
-                    g.parse(os.path.join(root, file), format="xml")
-                    cu = base[class_name]
-                    if (cu, RDF.type, OWL.Class) in g:
-                        info.append(f"Found {class_name} in {file}")
-                        for sc in g.objects(cu, RDFS.subClassOf):
-                            info.append(f"  SubClassOf: {sc}")
-                        for p in g.subjects(RDFS.domain, cu):
-                            info.append(f"  Property: {str(p).split('#')[-1]}")
-                except Exception:
-                    pass
-        return info or [f"No info for {class_name}"]
-    return get_info
+        columns: Dict[str, Column] = {}
+        for col_name, col_value in raw_columns.items():
+            if is_etl_column(col_name):
+                continue
+            columns[col_name] = normalize_column(col_name, col_value)
 
-# =========================================================
-# LLM OUTPUT CLEANING
-# =========================================================
+        foreign_keys: List[ForeignKey] = []
+        for fk in raw_fks:
+            col = fk.get("column")
+            ref_table = fk.get("references_table")
+            ref_col = fk.get("references_column")
+            if col and ref_table and ref_col and not is_etl_column(col):
+                foreign_keys.append(ForeignKey(col, ref_table, ref_col, fk.get("predicate")))
 
-def clean_llm_output(llm_output):
-    keep = ["class:", "dataproperty:", "objectproperty:", "annotations:",
-            "subclassof:", "domain", "range", "prov:", "rdfs:"]
+        schema[table_name] = Table(table_name, columns, foreign_keys)
+    #Enable FK inference to enrich schema when FK metadata is missing, which is common in practice. Disable if you prefer to rely strictly on provided metadata.
+    #infer_missing_primary_keys(schema) 
+    #infer_missing_foreign_keys(schema)
+    return schema
+
+
+def load_schema_meta(path: Path | str) -> Dict[str, Any]:
+    """Return the optional top-level '_meta' block of a schema JSON (empty for SQL schemas)."""
+    with open(path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    meta = raw.get(SCHEMA_META_KEY, {})
+    return meta if isinstance(meta, dict) else {}
+
+
+def infer_missing_primary_keys(schema: Schema) -> None:
+    for table in schema.values():
+        if any(c.primary_key for c in table.columns.values()):
+            continue
+        candidates = ["id", f"{table.name}_id", f"{table.name.rstrip('s')}_id"]
+        for cand in candidates:
+            if cand in table.columns:
+                table.columns[cand].primary_key = True
+                table.columns[cand].nullable = False
+                break
+
+
+def table_primary_key(table: Table) -> Optional[str]:
+    for c in table.columns.values():
+        if c.primary_key:
+            return c.name
+    return None
+
+
+def infer_missing_foreign_keys(schema: Schema) -> None:
+    table_names = set(schema)
+    pk_index = {t: table_primary_key(tbl) or "id" for t, tbl in schema.items()}
+    for table in schema.values():
+        existing_fk_cols = {fk.column for fk in table.foreign_keys}
+        for col in table.columns.values():
+            if col.name in existing_fk_cols or col.primary_key:
+                continue
+            if col.xsd_type != XSD.integer:
+                continue
+            parent = None
+            if col.name.endswith("_id"):
+                base = col.name[:-3]
+                if base in table_names and base != table.name:
+                    parent = base
+            if parent is None and col.name.endswith("id") and not col.name.endswith("_id"):
+                base = col.name[:-2]
+                if base in table_names and base != table.name:
+                    parent = base
+            if parent is None and col.name in table_names and col.name != table.name:
+                parent = col.name
+            if parent:
+                table.foreign_keys.append(ForeignKey(col.name, parent, pk_index[parent]))
+
+
+def cleaned_schema_json_for_table(table_name: str, schema: Schema) -> str:
+    table = schema[table_name]
+    relevant = {table_name} | {fk.references_table for fk in table.foreign_keys if fk.references_table in schema}
+    data: Dict[str, Any] = {}
+    for t in relevant:
+        tbl = schema[t]
+        data[t] = {
+            "columns": {
+                c.name: {
+                    "xsd_type": xsd_prefixed(c.xsd_type),
+                    "nullable": c.nullable,
+                    "unique": c.unique,
+                    "primary_key": c.primary_key,
+                }
+                for c in tbl.columns.values()
+            },
+            "foreign_keys": [
+                {k: v for k, v in fk.__dict__.items() if not (k == "predicate" and v is None)}
+                for fk in tbl.foreign_keys
+            ],
+        }
+    return json.dumps(data, indent=2)
+
+
+def format_foreign_keys(table_name: str, schema: Schema) -> str:
+    fks = schema[table_name].foreign_keys
+    if not fks:
+        return "None"
     return "\n".join(
-        line for line in llm_output.split("\n")
-        if line.strip() and any(line.strip().lower().startswith(k) for k in keep)
+        f"  - Column '{fk.column}' references {fk.references_table}.{fk.references_column}"
+        for fk in fks
     )
 
 # =========================================================
-# ONTOLOGY PARSER — block-based
+# FK-GUIDED TRAVERSAL
 # =========================================================
 
-def parse_llm_ontology(llm_output, core_graph):
-    temp = Graph()
-    temp.namespace_manager = core_graph.namespace_manager
-    base = Namespace("http://example.org/ontology#")
-    prov = Namespace("http://www.w3.org/ns/prov#")
-    temp.bind("owl", OWL); temp.bind("xsd", XSD); temp.bind("rdfs", RDFS)
-    temp.bind("prov", prov); temp.bind("", base)
+def traverse_schema_fk_order(schema: Schema) -> List[str]:
+    """
+    Parent/reference tables before child/dependent tables.
 
-    XSD_TYPES = {
-        "string": XSD.string, "integer": XSD.integer, "float": XSD.float,
-        "boolean": XSD.boolean, "datetime": XSD.dateTime, "date": XSD.date,
-        "time": XSD.time, "decimal": XSD.decimal,
-    }
+    Edge direction: referenced parent -> referencing child.
+    Roots are tables with no outgoing FKs, i.e., tables that do not depend on any parent.
+    This matches RIGOR's rationale: classes for parent tables exist before child tables refer to them.
+    """
+    children: Dict[str, Set[str]] = defaultdict(set)
+    indegree: Dict[str, int] = {t: 0 for t in schema}
 
-    # Split into blocks
-    blocks, cur = [], []
-    for line in llm_output.split("\n"):
-        s = line.strip()
-        if not s: continue
-        if any(s.lower().startswith(k) for k in ["class:", "dataproperty:", "objectproperty:"]):
-            if cur: blocks.append(cur)
-            cur = [s]
+    for child_name, table in schema.items():
+        for fk in table.foreign_keys:
+            parent = fk.references_table
+            if parent in schema and parent != child_name:
+                if child_name not in children[parent]:
+                    children[parent].add(child_name)
+                    indegree[child_name] += 1
+
+    roots = sorted([t for t, deg in indegree.items() if deg == 0])
+    queue = deque(roots if roots else sorted(schema.keys()))
+    seen: Set[str] = set()
+    order: List[str] = []
+
+    while queue:
+        t = queue.popleft()
+        if t in seen:
+            continue
+        seen.add(t)
+        order.append(t)
+        for child in sorted(children[t]):
+            indegree[child] -= 1
+            if indegree[child] <= 0:
+                queue.append(child)
+
+    # Cycles or unresolved components are appended deterministically.
+    for t in sorted(schema.keys()):
+        if t not in seen:
+            order.append(t)
+
+    return order
+
+# =========================================================
+# DETERMINISTIC DIRECT MAPPING
+# =========================================================
+
+
+
+def data_property_name(table_name: str, col_name: str) -> str:
+    """
+    Table-scoped data property names prevent domain collisions for repeated
+    column names such as Name, Title, Email, Address, City, Country, etc.
+    """
+    return safe_local_name(f"{table_name}_{col_name}")
+
+def object_property_name_for_fk(fk: ForeignKey, source_table: Optional[str] = None) -> str:
+    """
+    Generate source-table-scoped object property names to avoid domain collisions.
+
+    Examples:
+      Album.ArtistId          -> Album_hasArtist
+      Track.AlbumId           -> Track_hasAlbum
+      PlaylistTrack.TrackId   -> PlaylistTrack_hasTrack
+      InvoiceLine.TrackId     -> InvoiceLine_hasTrack
+      Employee.ReportsTo      -> Employee_ReportsTo
+      (text mode) predicate   -> <Source>_<predicate>
+    """
+    if fk.predicate:
+        return safe_local_name(f"{source_table}_{fk.predicate}")
+
+    if source_table and fk.references_table == source_table:
+        return safe_local_name(f"{source_table}_{fk.column}")
+
+    if fk.column.lower().endswith("id"):
+        base = fk.column[:-2]
+        if base:
+            return safe_local_name(f"{source_table}_has{to_class_name(base)}")
+
+    return safe_local_name(f"{source_table}_has{to_class_name(fk.references_table)}")
+
+def add_annotation(g: Graph, subject: URIRef, label: str, comment: str, source_iri: str) -> None:
+    g.add((subject, RDFS.label, Literal(label, lang="en")))
+    g.add((subject, RDFS.comment, Literal(comment, lang="en")))
+    g.add((subject, PROV.wasDerivedFrom, URIRef(source_iri)))
+
+
+def add_existential_restriction(g: Graph, class_uri: URIRef, prop_uri: URIRef, filler: URIRef) -> None:
+    """Represent C SubClassOf: p some filler."""
+    restriction = BNode()
+    g.add((restriction, RDF.type, OWL.Restriction))
+    g.add((restriction, OWL.onProperty, prop_uri))
+    g.add((restriction, OWL.someValuesFrom, filler))
+    g.add((class_uri, RDFS.subClassOf, restriction))
+
+
+def add_universal_restriction(g: Graph, class_uri: URIRef, prop_uri: URIRef, filler: URIRef) -> None:
+    """Represent C SubClassOf: p only filler."""
+    restriction = BNode()
+    g.add((restriction, RDF.type, OWL.Restriction))
+    g.add((restriction, OWL.onProperty, prop_uri))
+    g.add((restriction, OWL.allValuesFrom, filler))
+    g.add((class_uri, RDFS.subClassOf, restriction))
+
+
+def add_haskey(g: Graph, class_uri: URIRef, prop_uris: Sequence[URIRef]) -> None:
+    if not prop_uris:
+        return
+    # RDF list for owl:hasKey.
+    collection = BNode()
+    g.add((class_uri, OWL.hasKey, collection))
+    current = collection
+    for i, p in enumerate(prop_uris):
+        g.add((current, RDF.first, p))
+        if i == len(prop_uris) - 1:
+            g.add((current, RDF.rest, RDF.nil))
         else:
-            cur.append(s)
-    if cur: blocks.append(cur)
+            nxt = BNode()
+            g.add((current, RDF.rest, nxt))
+            current = nxt
 
-    cur_elem = None
-    for block in blocks:
-        hdr, rest = block[0], block[1:]
 
-        def fv(kw):
-            for l in rest:
-                if l.lower().strip().startswith(kw):
-                    parts = l.strip().split(None, 1)
-                    return parts[1].strip() if len(parts) > 1 else None
-            return None
+def direct_mapping_graph_for_table(table_name: str, schema: Schema) -> Graph:
+    """
+    Deterministic RIGOR DirectMap(clean(r)).
 
+    Guarantees:
+    - table -> owl:Class
+    - non-FK columns -> owl:DatatypeProperty
+    - FK columns -> owl:ObjectProperty
+    - ETL columns are absent because schema was cleaned at load time
+    - date/time corrections are applied before this function
+    - universal restrictions are added for every mapped property
+    - existential restrictions are added for primary-key, unique, or not-null columns
+    """
+    g = Graph()
+    ensure_namespaces(g)
+    table = schema[table_name]
+    class_name = to_class_name(table_name)
+    class_uri = uri(class_name)
+
+    g.add((class_uri, RDF.type, OWL.Class))
+    add_annotation(
+        g,
+        class_uri,
+        humanize_identifier(class_name),
+        f"Class generated from source table '{table_name}'.",
+        f"{ONTOLOGY_IRI}/provenance/{table_name}",
+    )
+
+    fk_by_col = {fk.column: fk for fk in table.foreign_keys}
+    key_props: List[URIRef] = []
+
+    for col in table.columns.values():
+        if col.name in fk_by_col:
+            fk = fk_by_col[col.name]
+            if fk.references_table not in schema:
+                continue
+            prop_name = object_property_name_for_fk(fk, table_name)
+            prop_uri = uri(prop_name)
+            range_uri = uri(to_class_name(fk.references_table))
+            g.add((range_uri, RDF.type, OWL.Class))
+            g.add((prop_uri, RDF.type, OWL.ObjectProperty))
+            g.add((prop_uri, RDFS.domain, class_uri))
+            g.add((prop_uri, RDFS.range, range_uri))
+            relationship_comment = (
+                f"Object property generated from foreign key '{table_name}.{col.name}' "
+                f"referencing '{fk.references_table}.{fk.references_column}'."
+            )
+
+            if fk.references_table == table_name:
+                relationship_comment += (
+                    " This is an explicit recursive self-referential relationship within "
+                    f"the {to_class_name(table_name)} class."
+                )
+
+            add_annotation(
+                g,
+                prop_uri,
+                humanize_identifier(prop_name),
+                relationship_comment,
+                f"{ONTOLOGY_IRI}/provenance/{table_name}/{col.name}",
+            )
+            add_universal_restriction(g, class_uri, prop_uri, range_uri)
+            if col.primary_key or col.unique or col.nullable is False:
+                add_existential_restriction(g, class_uri, prop_uri, range_uri)
+            if col.primary_key:
+                key_props.append(prop_uri)
+        else:
+            prop_name = data_property_name(table_name, col.name)
+            prop_uri = uri(prop_name)
+            g.add((prop_uri, RDF.type, OWL.DatatypeProperty))
+            g.add((prop_uri, RDFS.domain, class_uri))
+            g.add((prop_uri, RDFS.range, col.xsd_type))
+            unit_or_encoding_note = ""
+            if col.xsd_type == XSD.integer and re.search(r"(stage|score|status|grade|class|category|type)$", col.name, re.I):
+                unit_or_encoding_note = " This integer-valued property may encode a categorical or ordinal concept; consult source documentation for value meanings."
+            add_annotation(
+                g,
+                prop_uri,
+                humanize_identifier(col.name),
+                f"Data property generated from source column '{table_name}.{col.name}' with range {xsd_prefixed(col.xsd_type)}.{unit_or_encoding_note}",
+                f"{ONTOLOGY_IRI}/provenance/{table_name}/{col.name}",
+            )
+            add_universal_restriction(g, class_uri, prop_uri, col.xsd_type)
+            if col.primary_key or col.unique or col.nullable is False:
+                add_existential_restriction(g, class_uri, prop_uri, col.xsd_type)
+            if col.primary_key:
+                key_props.append(prop_uri)
+
+    add_haskey(g, class_uri, key_props)
+    return g
+
+
+def render_direct_mapping_manchester(table_name: str, schema: Schema) -> str:
+    table = schema[table_name]
+    class_name = to_class_name(table_name)
+    lines = [
+        f"Prefix: : <{ONTOLOGY_IRI}#>",
+        "Prefix: xsd: <http://www.w3.org/2001/XMLSchema#>",
+        "Prefix: rdfs: <http://www.w3.org/2000/01/rdf-schema#>",
+        "Prefix: owl: <http://www.w3.org/2002/07/owl#>",
+        "Prefix: prov: <http://www.w3.org/ns/prov#>",
+        "",
+        f"Ontology: <{ONTOLOGY_IRI}>",
+        "",
+        f"Class: {class_name}",
+        "  Annotations:",
+        f"    rdfs:label \"{humanize_identifier(class_name)}\"@en,",
+        f"    rdfs:comment \"Class generated from source table '{table_name}'.\"@en,",
+        f"    prov:wasDerivedFrom <{ONTOLOGY_IRI}/provenance/{table_name}>",
+    ]
+
+    fk_by_col = {fk.column: fk for fk in table.foreign_keys}
+    pk_props = []
+    subclass_restrictions = []
+
+    for col in table.columns.values():
+        if col.name in fk_by_col:
+            fk = fk_by_col[col.name]
+            prop = object_property_name_for_fk(fk, table_name)
+            rng = to_class_name(fk.references_table)
+
+            comment = (
+                f"Foreign-key relationship from {table_name}.{col.name} "
+                f"to {fk.references_table}.{fk.references_column}."
+            )
+            if fk.references_table == table_name:
+                comment += (
+                    f" This is an explicit recursive self-referential relationship "
+                    f"within {to_class_name(table_name)}."
+                )
+
+            lines += [
+                "",
+                f"ObjectProperty: {prop}",
+                "  Annotations:",
+                f"    rdfs:label \"{humanize_identifier(prop)}\"@en,",
+                f"    rdfs:comment \"{comment}\"@en,",
+                f"    prov:wasDerivedFrom <{ONTOLOGY_IRI}/provenance/{table_name}/{col.name}>",
+                f"  Domain: {class_name}",
+                f"  Range: {rng}",
+            ]
+
+            subclass_restrictions.append(f"{prop} only {rng}")
+            if col.primary_key or col.unique or col.nullable is False:
+                subclass_restrictions.append(f"{prop} some {rng}")
+            if col.primary_key:
+                pk_props.append(prop)
+
+        else:
+            prop = data_property_name(table_name, col.name)
+            rng = xsd_prefixed(col.xsd_type)
+
+            comment = f"Column {table_name}.{col.name}; datatype {rng}."
+            if col.xsd_type == XSD.integer and re.search(
+                r"(stage|score|status|grade|class|category|type)$",
+                col.name,
+                re.I,
+            ):
+                comment += (
+                    " This integer-valued property may encode a categorical "
+                    "or ordinal concept; consult source documentation for value meanings."
+                )
+
+            lines += [
+                "",
+                f"DataProperty: {prop}",
+                "  Annotations:",
+                f"    rdfs:label \"{humanize_identifier(prop)}\"@en,",
+                f"    rdfs:comment \"{comment}\"@en,",
+                f"    prov:wasDerivedFrom <{ONTOLOGY_IRI}/provenance/{table_name}/{col.name}>",
+                f"  Domain: {class_name}",
+                f"  Range: {rng}",
+            ]
+
+            subclass_restrictions.append(f"{prop} only {rng}")
+            if col.primary_key or col.unique or col.nullable is False:
+                subclass_restrictions.append(f"{prop} some {rng}")
+            if col.primary_key:
+                pk_props.append(prop)
+
+    if pk_props or subclass_restrictions:
+        lines += ["", f"Class: {class_name}"]
+        if pk_props:
+            lines.append(f"  HasKey: {' '.join(pk_props)}")
+        for r in subclass_restrictions:
+            lines.append(f"  SubClassOf: {r}")
+
+    return "\n".join(lines)
+# =========================================================
+# DOCUMENT AND ONTOLOGY RETRIEVAL
+# =========================================================
+
+def load_text_documents(doc_folder: Path | str) -> Dict[str, str]:
+    folder = Path(doc_folder)
+    docs: Dict[str, str] = {}
+    if not folder.exists():
+        print(f"  Warning: docs folder not found: {folder}")
+        return docs
+
+    # A single file is accepted as well as a folder.
+    paths = [folder] if folder.is_file() else folder.rglob("*")
+    base = folder.parent if folder.is_file() else folder
+    for path in paths:
+        if not path.is_file():
+            continue
+        rel_name = str(path.relative_to(base))
         try:
-            low = hdr.lower()
-            if low.startswith("class:"):
-                name = hdr.split(":", 1)[1].strip()
-                uri  = base[name]
-                temp.add((uri, RDF.type, OWL.Class))
-                cur_elem = uri
-                sc = fv("subclassof:")
-                if sc: temp.add((uri, RDFS.subClassOf, base[sc]))
-
-            elif low.startswith("dataproperty:"):
-                name = hdr.split(":", 1)[1].strip()
-                dom, rng = fv("domain"), fv("range")
-                if not dom or not rng:
-                    print(f"  Skip DataProperty '{name}': missing domain/range"); continue
-                uri = base[name]
-                temp.add((uri, RDF.type, OWL.DatatypeProperty))
-                temp.add((uri, RDFS.domain, base[dom]))
-                temp.add((uri, RDFS.range, XSD_TYPES.get(rng.lower().replace("xsd:", ""), XSD.string)))
-                cur_elem = uri
-
-            elif low.startswith("objectproperty:"):
-                name = hdr.split(":", 1)[1].strip()
-                dom, rng = fv("domain"), fv("range")
-                if not dom or not rng:
-                    print(f"  Skip ObjectProperty '{name}': missing domain/range"); continue
-                uri = base[name]
-                temp.add((uri, RDF.type, OWL.ObjectProperty))
-                temp.add((uri, RDFS.domain, base[dom]))
-                temp.add((uri, RDFS.range, base[rng]))
-                cur_elem = uri
-
-            for l in rest:
-                if "prov:wasderivedfrom" in l.lower() and cur_elem:
-                    m = re.search(r"<(.*?)>", l)
-                    if m: temp.add((cur_elem, prov.wasDerivedFrom, URIRef(m.group(1))))
-
+            suffix = path.suffix.lower()
+            if suffix in {".txt", ".md", ".csv", ".json", ".sql"}:
+                raw = path.read_bytes()
+                enc = chardet.detect(raw).get("encoding") or "utf-8"
+                docs[rel_name] = path.read_text(encoding=enc, errors="replace")
+            elif suffix == ".docx":
+                try:
+                    import docx
+                    docs[rel_name] = "\n".join(p.text for p in docx.Document(str(path)).paragraphs)
+                except ImportError:
+                    print(f"  Skipping {rel_name} because python-docx is not installed")
+            elif suffix == ".pdf":
+                try:
+                    import PyPDF2
+                    with open(path, "rb") as f:
+                        reader = PyPDF2.PdfReader(f)
+                        docs[rel_name] = "\n".join(page.extract_text() or "" for page in reader.pages)
+                except ImportError:
+                    print(f"  Skipping {rel_name} because PyPDF2 is not installed")
         except Exception as e:
-            print(f"  Skip block '{hdr[:40]}': {e}")
+            print(f"  Skipping {rel_name}: {e}")
 
-    print(f"  Parsed: {len(list(temp.subjects(RDF.type, OWL.Class)))} classes, "
-          f"{len(list(temp.subjects(RDF.type, OWL.DatatypeProperty)))} dataprops, "
-          f"{len(list(temp.subjects(RDF.type, OWL.ObjectProperty)))} objectprops")
-    return temp
+    print(f"  Loaded {len(docs)} documents")
+    return docs
+
+
+def chunk_text(text: str, max_chars: int = 1200, overlap: int = 150) -> List[str]:
+    if not text:
+        return []
+    chunks: List[str] = []
+    start = 0
+    n = len(text)
+    while start < n:
+        end = min(start + max_chars, n)
+        chunk = text[start:end].strip()
+        if chunk:
+            chunks.append(chunk)
+        if end == n:
+            break
+        start = max(end - overlap, start + 1)
+    return chunks
+
+
+def embed_texts(texts: List[str], model_name: str = EMBED_MODEL_NAME) -> np.ndarray:
+    global SENT_MODEL
+
+    if not texts:
+        return np.empty((0, 384), dtype=np.float32)
+
+    if SENT_MODEL is None:
+        print("   Loading SentenceTransformer on CPU...")
+        SENT_MODEL = SentenceTransformer(model_name, device="cpu")
+
+    vectors = SENT_MODEL.encode(
+        texts,
+        normalize_embeddings=True,
+        show_progress_bar=False,
+        convert_to_numpy=True,
+        device="cpu",
+        batch_size=16,
+    )
+
+    return np.asarray(vectors, dtype=np.float32)
+
+def build_faiss_index_from_embeddings(embeddings: np.ndarray):
+    if embeddings.size == 0:
+        return None
+
+    import faiss  # lazy import avoids macOS OpenMP conflict with torch/sentence-transformers
+
+    dim = embeddings.shape[1]
+    index = faiss.IndexFlatIP(dim)
+    index.add(embeddings.astype(np.float32))
+    return index
+
+
+def retrieve_top_k(query: str, index: Any, texts: Sequence[str], k: int = 3) -> List[str]:
+    if index is None or not texts:
+        return []
+    q_emb = embed_texts([query]).astype(np.float32)
+    _, indices = index.search(q_emb, min(k, len(texts)))
+    return [texts[i] for i in indices[0] if 0 <= i < len(texts)]
+
+
+def load_external_ontologies(onto_folder: str) -> List[str]:
+    """
+    Load external ontologies and extract class/property text chunks
+    for semantic retrieval via FAISS.
+    Supports .owl, .rdf, .ttl, .nt, and .n3.
+    """
+    chunks = []
+
+    if not os.path.exists(onto_folder):
+        print(f"  Warning: ontology folder not found: {onto_folder}")
+        return chunks
+
+    for root, _, files in os.walk(onto_folder):
+        for filename in files:
+            if not filename.endswith((".owl", ".rdf", ".ttl", ".nt", ".n3")):
+                continue
+
+            path = os.path.join(root, filename)
+            before = len(chunks)
+
+            try:
+                g = Graph()
+                parsed = False
+                last_error = None
+
+                suffix = os.path.splitext(filename)[1].lower()
+
+                if suffix == ".ttl":
+                    formats = ("turtle", "n3", "xml", "application/rdf+xml", "nt")
+                elif suffix == ".nt":
+                    formats = ("nt", "turtle", "xml", "application/rdf+xml", "n3")
+                elif suffix == ".n3":
+                    formats = ("n3", "turtle", "xml", "application/rdf+xml", "nt")
+                else:
+                    formats = ("xml", "application/rdf+xml", "pretty-xml", "turtle", "n3", "nt")
+
+                for fmt in formats:
+                    try:
+                        g.parse(path, format=fmt)
+                        parsed = True
+                        print(f"  Parsed {filename} as {fmt}")
+                        break
+                    except Exception as e:
+                        last_error = e
+
+                if not parsed:
+                    raise ValueError(
+                        f"Could not parse ontology with supported RDF formats. "
+                        f"Last error: {last_error}"
+                    )
+
+                for cls in g.subjects(RDF.type, OWL.Class):
+                    name = str(cls).split("#")[-1].split("/")[-1]
+                    lbl = next(g.objects(cls, RDFS.label), None)
+                    cmt = next(g.objects(cls, RDFS.comment), None)
+
+                    if name:
+                        text = f"[{filename}] Class: {name} IRI: {cls}"
+                        if lbl:
+                            text += f" — label: {lbl}"
+                        if cmt:
+                            text += f" — comment: {str(cmt)[:200]}"
+                        chunks.append(text)
+
+                props = (
+                    list(g.subjects(RDF.type, OWL.ObjectProperty))
+                    + list(g.subjects(RDF.type, OWL.DatatypeProperty))
+                    + list(g.subjects(RDF.type, RDF.Property))
+                )
+
+                for prop in props:
+                    name = str(prop).split("#")[-1].split("/")[-1]
+                    lbl = next(g.objects(prop, RDFS.label), None)
+                    cmt = next(g.objects(prop, RDFS.comment), None)
+
+                    if name:
+                        text = f"[{filename}] Property: {name} IRI: {prop}"
+                        if lbl:
+                            text += f" — label: {lbl}"
+                        if cmt:
+                            text += f" — comment: {str(cmt)[:200]}"
+                        chunks.append(text)
+
+                added = len(chunks) - before
+                print(f"  {filename}: added {added} chunks")
+
+            except Exception as e:
+                print(f"  Skipped {filename}: {e}")
+
+    print(f"  Loaded {len(chunks)} external ontology chunks")
+    return chunks
+
+
+def build_core_ontology_chunks(core: Graph) -> List[str]:
+    chunks: List[str] = []
+    for cls in core.subjects(RDF.type, OWL.Class):
+        if isinstance(cls, BNode):
+            continue
+        name = str(cls).split("#")[-1].split("/")[-1]
+        labels = list(core.objects(cls, RDFS.label))[:2]
+        comments = list(core.objects(cls, RDFS.comment))[:1]
+        text = f"Class: {name} IRI: {cls}"
+        if labels:
+            text += " Label: " + "; ".join(map(str, labels))
+        if comments:
+            text += " Comment: " + str(comments[0])[:200]
+        chunks.append(text)
+
+    for prop in list(core.subjects(RDF.type, OWL.DatatypeProperty)) + list(core.subjects(RDF.type, OWL.ObjectProperty)):
+        if isinstance(prop, BNode):
+            continue
+        name = str(prop).split("#")[-1].split("/")[-1]
+        labels = list(core.objects(prop, RDFS.label))[:2]
+        ranges = list(core.objects(prop, RDFS.range))[:1]
+        text = f"Property: {name} IRI: {prop}"
+        if labels:
+            text += " Label: " + "; ".join(map(str, labels))
+        if ranges:
+            text += f" Range: {ranges[0]}"
+        chunks.append(text)
+    return chunks
+
+
+def build_retrieval_query(table_name: str, schema: Schema) -> str:
+    table = schema[table_name]
+    col_names = " ".join(table.columns.keys())
+    fk_targets = " ".join(fk.references_table for fk in table.foreign_keys)
+    return f"{table_name} {to_class_name(table_name)} {col_names} {fk_targets}".strip()
 
 # =========================================================
-# OPENROUTER + LLM WRAPPER
+# OPENROUTER CLIENTS
 # =========================================================
 
 class OpenRouterLLM:
-    def __init__(self, api_key, model="anthropic/claude-opus-4.6"):
-        self.api_key  = api_key
-        self.model    = model
-        self.base_url = "https://openrouter.ai/api/v1/chat/completions"
+    """OpenAI-compatible chat client (OpenRouter by default, or any provider in PROVIDERS)."""
 
-    def generate(self, prompt):
-        print(f"  Calling OpenRouter ({self.model})...")
-        try:
-            r = requests.post(self.base_url, timeout=120,
-                headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
-                json={"model": self.model, "messages": [{"role": "user", "content": prompt}],
-                      "temperature": 0.7, "max_tokens": 5000})
-            if r.status_code != 200:
-                print(f"  ERROR {r.status_code}: {r.text[:200]}"); return ""
-            content = r.json()["choices"][0]["message"]["content"]
-            print(f"  Received {len(content)} chars")
-            return content
-        except requests.exceptions.Timeout:
-            print("  ERROR: timed out"); return ""
-        except Exception as e:
-            print(f"  ERROR: {e}"); return ""
+    def __init__(self, api_key: str, model: str = DEFAULT_MODEL, provider: str = "openrouter"):
+        if not api_key:
+            raise ValueError(f"{PROVIDERS[provider]['key_env']} is not set")
+        self.model = model
+        self.provider = provider
+        self.client = OpenAI(base_url=PROVIDERS[provider]["base_url"], api_key=api_key)
+        self.extra_headers = (
+            {"HTTP-Referer": OPENROUTER_SITE_URL, "X-Title": OPENROUTER_APP_NAME} if provider == "openrouter" else None
+        )
+
+    DEFAULT_SYSTEM = (
+        "You generate OWL 2 ontology fragments in Manchester Syntax. "
+        "Return only valid Manchester Syntax and no explanation."
+    )
+
+    def generate(
+        self,
+        prompt: str,
+        temperature: float = 0.2,
+        max_tokens: int = 10000,
+        retries: int = 3,
+        system: Optional[str] = None,
+        tag: str = "llm",
+    ) -> str:
+        from usage import TRACKER  # local import keeps app.py importable standalone
+
+        last_error: Optional[Exception] = None
+        messages = [
+            {"role": "system", "content": system or self.DEFAULT_SYSTEM},
+            {"role": "user", "content": prompt},
+        ]
+        for attempt in range(1, retries + 1):
+            t0 = time.perf_counter()
+            try:
+                response = self.client.chat.completions.create(
+                    model=self.model,
+                    temperature=temperature,
+                    max_tokens=max_tokens,
+                    extra_headers=self.extra_headers,
+                    messages=messages,
+                )
+                text = (response.choices[0].message.content or "").strip()
+                usage = getattr(response, "usage", None)
+                tin = getattr(usage, "prompt_tokens", None) if usage else None
+                tout = getattr(usage, "completion_tokens", None) if usage else None
+                TRACKER.record(
+                    role=tag, model=self.model, seconds=time.perf_counter() - t0, ok=True,
+                    input_tokens=tin if tin is not None else (len(system or self.DEFAULT_SYSTEM) + len(prompt)) // 4,
+                    output_tokens=tout if tout is not None else len(text) // 4,
+                    estimated=tin is None or tout is None,
+                )
+                # Reasoning models may inline their chain of thought; keep only the answer.
+                return re.sub(r"<think>.*?</think>", "", text, flags=re.S).strip()
+            except Exception as e:
+                TRACKER.record(role=tag, model=self.model, seconds=time.perf_counter() - t0, ok=False,
+                               input_tokens=0, output_tokens=0)
+                last_error = e
+                if attempt < retries:
+                    sleep_seconds = 2 ** (attempt - 1)
+                    print(f"  Retry {attempt}/{retries} after error: {e}")
+                    time.sleep(sleep_seconds)
+                else:
+                    print(f"  ERROR: {last_error}")
+        return ""
+
+class TaggedClient:
+    """Wraps a client so every call is recorded in the usage report under a role name."""
+
+    def __init__(self, client: OpenRouterLLM, tag: str):
+        self.client, self.tag, self.model = client, tag, client.model
+
+    def generate(self, prompt: str, **kwargs: Any) -> str:
+        kwargs.setdefault("tag", self.tag)
+        return self.client.generate(prompt, **kwargs)
+
 
 class OntologyLLM:
-    def __init__(self, client):
+    def __init__(self, client: OpenRouterLLM):
         self.client = client
 
-    def generate(self, table_name, direct_mapping, schema_str, documents, existing_ontology):
-        prompt   = self._prompt(table_name, direct_mapping, schema_str, documents, existing_ontology)
-        response = self.client.generate(prompt)
-        if not response: return ""
-        return clean_llm_output(response)
+    def generate(
+        self,
+        table_name: str,
+        direct_mapping: str,
+        schema_str: str,
+        foreign_keys_str: str,
+        documents: str,
+        core_context: str,
+        external_context: str,
+        correction_hint: str = "",
+    ) -> str:
+        prompt = self._build_prompt(
+            table_name,
+            direct_mapping,
+            schema_str,
+            foreign_keys_str,
+            documents,
+            core_context,
+            external_context,
+            correction_hint,
+        )
+        return self.client.generate(prompt, temperature=0.2, max_tokens=10000)
 
-    def _prompt(self, table_name, direct_mapping, schema_str, documents, existing_ontology):
-        if len(documents) > 5000: documents = documents[:5000] + "..."
-        return f"""You are receiving a direct mapping draft for database table '{table_name}'. Your role is semantic enrichment — not schema reconstruction. The structural coverage is already guaranteed by the direct mapping draft. Do not redeclare what is already there unless you are upgrading it. Do not change existing property or class names.
+    def _build_prompt(
+        self,
+        table_name: str,
+        direct_mapping: str,
+        schema_str: str,
+        foreign_keys_str: str,
+        documents: str,
+        core_context: str,
+        external_context: str,
+        correction_hint: str,
+    ) -> str:
+        documents = documents[:5000] + "..." if len(documents) > 5000 else documents
+        return f"""You are receiving a deterministic OWL direct mapping for database table '{table_name}'.
+Your role is semantic enrichment, not schema reconstruction.
+The direct mapping is already merged into the core ontology before your delta is applied.
+Therefore, your output should refine, annotate, align, or add justified axioms while preserving coverage.
+Do not invent source columns.
+Do not remove deterministic mappings unless the reason is explicit and valid.
 
+[DIRECT MAPPING FOR THIS TABLE]
+{direct_mapping}
 
+[CLEANED DATABASE SCHEMA: CURRENT TABLE + FK TARGETS]
+{schema_str}
 
-[CONTEXT]
+[FOREIGN KEY CONSTRAINTS FOR '{table_name}']
+{foreign_keys_str}
 
-- Direct Mapping Draft for this table: {direct_mapping}
+[RETRIEVED DOCUMENTATION]
+{documents or 'None'}
 
-- Database Schema: {schema_str}
+[RETRIEVED CURRENT CORE ONTOLOGY CONTEXT]
+{core_context or 'None'}
 
-- Relevant Documents: {documents}
+[RETRIEVED EXTERNAL ONTOLOGY HINTS]
+{external_context or 'None'}
 
-- Existing Core Ontology Knowledge: {existing_ontology}
-
+[CORRECTION INSTRUCTIONS FROM PREVIOUS JUDGE PASS]
+{correction_hint or 'None'}
 
 [MANDATORY TASKS]
-
-You MUST perform ALL of the following. These are not optional.
-1. LABELS AND COMMENTS (Required): Add rdfs:label in English and rdfs:comment to every class and property. For abbreviated or non-English names, expand them in the label and explain them in the comment. For properties encoding units in their name (e.g., radiation_amount_in_gray, ASAT_μmol_per_l), document the unit in the comment.
-2. PROVENANCE (Required): Every class and property MUST include prov:wasDerivedFrom referencing its source table or column
-3. FOREIGN KEY RESOLUTION (Required): For every column that participates in a foreign key constraint, replace its DataProperty with an owl:ObjectProperty pointing to the referenced class. Remove the original DataProperty — do not keep both. Example: patient_id as a foreign key to PatientData should become a hasPatientData ObjectProperty; the patient_id DataProperty must then be dropped.
-4. ETL ARTEFACT REMOVAL (Required): Remove any property that represents a database system or ETL field with no clinical meaning. Properties whose names begin with s_ (e.g., s_ColLineage, s_Generation, s_GUID, s_Lineage) must be excluded.
-5. SUBCLASSOF HIERARCHY (Required): Add SubClassOf axioms where a natural specialization exists. Use only fully qualified OWL IRIs — SubClassOf owl:Thing must reference http://www.w3.org/2002/07/owl#Thing, not a local namespace.
-6. ANNOTATIONS FOR ENCODED VALUES (Required): If a DataProperty has an integer range but represents a categorical or ordinal concept (e.g., ecog_stage, asa_score, her_2_status), add an rdfs:comment documenting the value encoding.
+1. Add or improve rdfs:label and rdfs:comment for every class and property in the direct mapping.
+2. Preserve FK modeling as owl:ObjectProperty. Do not output a DataProperty for an FK column.
+3. Do not output ETL properties beginning with s_.
+4. Add SubClassOf axioms where natural specialization exists.
+5. Add comments documenting categorical or ordinal integer encodings when applicable.
+6. Add DisjointWith axioms between sibling classes only when logically safe.
+7. Add or preserve existential restrictions for not-null, unique, and primary-key properties.
+8. Add external alignment using owl:equivalentClass, rdfs:subClassOf, or skos:exactMatch only when supported by retrieved external ontology hints.
+9. Add prov:wasDerivedFrom annotations for every newly introduced or modified class/property.
 
 [STRICT CONSTRAINTS]
-
-- TYPE CONSISTENCY: A URI must not be declared as both owl:ObjectProperty and owl:DatatypeProperty.
-- DOMAIN AND RANGE: Every property MUST declare exactly one rdfs:domain and one rdfs:range.
-- STANDARD DATATYPES: All DataProperty ranges must use XSD datatypes.
-- NO REDUNDANT FK DATAPROPERTIES: Once a FK column is resolved to an ObjectProperty, the original DataProperty must not appear in the output.
-- CORRECT OWL IRIS: Use http://www.w3.org/2002/07/owl#Thing, not a local namespace equivalent.
-
-[EXAMPLE FORMAT]
-
-Class: {table_name}
-
-  Annotations:
-    rdfs:label "Human-readable class name"@en,
-    rdfs:comment "Description of what this class represents clinically"@en,
-    prov:wasDerivedFrom <http://example.org/provenance/{table_name}>
-
-
-DataProperty: has_column_name
-
-  Domain: {table_name}
-  Range: xsd:datatype
-  Annotations:
-    rdfs:label "Human-readable property name"@en,
-    rdfs:comment "Description including units or encoding if applicable"@en,
-    prov:wasDerivedFrom <http://example.org/provenance/{table_name}/column_name>
-
-
-ObjectProperty: relatedClass
-
-  Domain: {table_name}
-  Range: ReferencedClass
-  Annotations:
-    rdfs:label "Human-readable property name"@en,
-    rdfs:comment "Description of the relationship"@en,
-    prov:wasDerivedFrom <http://example.org/provenance/{table_name}/fk_column>
-
-Output ONLY Manchester Syntax and nothing else.
+- A URI must not be both owl:ObjectProperty and owl:DatatypeProperty.
+- Every property must have exactly one rdfs:domain and exactly one rdfs:range.
+- DataProperty ranges must be XSD datatypes.
+- ObjectProperty ranges must be classes.
+- Do not create self-referential ObjectProperties unless explicitly meaningful.
+- Do not rename deterministic properties unless you also preserve the original property as equivalent or subproperty with provenance.
+- Output only Manchester Syntax.
 
 [OUTPUT]
 """
+
+class JudgeLLM:
+    def __init__(self, client: OpenRouterLLM):
+        self.client = client
+
+    def judge(
+        self,
+        table_name: str,
+        direct_mapping: str,
+        delta_ontology: str,
+        schema_context: str,
+        foreign_keys_str: str,
+        core_context: str,
+        documents: str = "",
+        external_context: str = "",
+        correction_hint: str = "",
+    ) -> Dict[str, Any]:
+        # documents/external_context/correction_hint are only supplied in Judge-only mode
+        # (no Gen-LLM). The SQL prompt below ignores them; text-mode subclasses use them.
+        prompt = self._build_prompt(
+            table_name, direct_mapping, delta_ontology, schema_context, foreign_keys_str, core_context,
+            documents=documents, external_context=external_context, correction_hint=correction_hint,
+        )
+        response = self.client.generate(prompt, temperature=0.1, max_tokens=8000)
+        return self._parse_response(response)
+
+    def _build_prompt(self, table_name: str, direct_mapping: str, delta_ontology: str, schema_context: str, foreign_keys_str: str, core_context: str, **_unused: Any) -> str:
+        return f"""You are an ontology validation expert. Evaluate the delta ontology fragment generated for table '{table_name}'.
+The deterministic Direct Mapping has already been merged into the core before this delta is applied.
+Your task is to ensure the delta does not break RIGOR's guarantees and adds valid semantic enrichment.
+
+[DIRECT MAPPING]
+{direct_mapping}
+
+[DELTA ONTOLOGY]
+{delta_ontology}
+
+[CLEANED SCHEMA]
+{schema_context}
+
+[FOREIGN KEY CONSTRAINTS]
+{foreign_keys_str}
+
+[CURRENT CORE CONTEXT]
+{core_context}
+
+[VALIDATION CRITERIA]
+Critical:
+1. No FK column may appear as a DataProperty if it is modeled as an ObjectProperty.
+2. No URI may be both owl:ObjectProperty and owl:DatatypeProperty.
+3. Every property must have exactly one domain and one range.
+4. DataProperty ranges must be valid XSD datatypes; date/time properties must not be xsd:string or xsd:float.
+5. ObjectProperty domain and range must not be identical unless documented as a meaningful recursive relationship.
+6. The delta must not remove or contradict deterministic direct mapping coverage.
+7. Required primary-key/not-null/unique existential restrictions must be preserved or strengthened.
+
+Important:
+8. All class/property labels and comments should be present and in English.
+9. Encoded categorical integers should have encoding comments or modeled enumerations.
+10. Junction tables should be treated as relationships when appropriate.
+11. Core concepts should be reused, subclassed, or aligned rather than duplicated.
+12. Disjointness should be used only when logically safe.
+
+Minor:
+13. External alignments should be added where supported by retrieved context.
+14. Provenance should be present for every new or modified element.
+
+[OUTPUT FORMAT]
+Return exactly this structure and no extra text:
+Decision: APPROVED | REJECTED | APPROVED_WITH_CORRECTIONS
+Critical issues (must fix before merging): [list each issue on a new line, or "none"]
+Important issues (should fix before merging): [list each issue on a new line, or "none"]
+Minor issues (can fix in a later pass): [list each issue on a new line, or "none"]
+Corrected fragment: [full corrected Manchester Syntax if Decision is not APPROVED, otherwise "N/A"]
+"""
+
+    def _parse_response(self, response: str) -> Dict[str, Any]:
+        result = {"decision": "REJECTED", "critical": [], "important": [], "minor": [], "corrected": None}
+        if not response:
+            result["critical"] = ["Judge-LLM returned empty response"]
+            return result
+
+        m = re.search(r"Decision:\s*(APPROVED_WITH_CORRECTIONS|APPROVED|REJECTED)", response, re.I)
+        if m:
+            result["decision"] = m.group(1).upper()
+
+        def section(title: str, next_titles: str) -> List[str]:
+            pat = rf"{title}.*?:\s*(.*?)(?=\n(?:{next_titles})|\Z)"
+            sm = re.search(pat, response, re.I | re.S)
+            if not sm:
+                return []
+            text = sm.group(1).strip()
+            if text.lower() in {"none", "n/a", ""}:
+                return []
+            return [ln.strip("- *\t ") for ln in text.splitlines() if ln.strip() and ln.strip().lower() != "none"]
+
+        result["critical"] = section("Critical issues", "Important issues|Minor issues|Corrected fragment")
+        result["important"] = section("Important issues", "Minor issues|Corrected fragment")
+        result["minor"] = section("Minor issues", "Corrected fragment")
+
+        m2 = re.search(r"Corrected fragment:\s*(.*)\Z", response, re.I | re.S)
+        if m2:
+            corrected = m2.group(1).strip()
+            if corrected.lower() not in {"n/a", "none", ""}:
+                result["corrected"] = corrected
+        return result
+
+# =========================================================
+# MANCHESTER DELTA PARSER
+# =========================================================
+
+def strip_fences(text: str) -> str:
+    lines = []
+    for line in text.splitlines():
+        if line.strip().startswith("```"):
+            continue
+        lines.append(line.rstrip())
+    return "\n".join(lines)
+
+
+def split_manchester_blocks(text: str) -> List[List[str]]:
+    text = strip_fences(text)
+    blocks: List[List[str]] = []
+    cur: List[str] = []
+    starters = ("Class:", "DataProperty:", "ObjectProperty:", "AnnotationProperty:", "Individual:")
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if any(line.startswith(s) for s in starters):
+            if cur:
+                blocks.append(cur)
+            cur = [line]
+        elif cur:
+            cur.append(line)
+    if cur:
+        blocks.append(cur)
+    return blocks
+
+
+def parse_prefixed_or_uri(token: str, default_base: Namespace = BASE) -> URIRef:
+    t = token.strip().strip(",").strip()
+    if t.startswith("<") and t.endswith(">"):
+        return URIRef(t[1:-1])
+    if t in {"owl:Thing", "Thing"}:
+        return OWL.Thing
+    if t.startswith("xsd:"):
+        name = t.split(":", 1)[1]
+        return XSD_NAME_TO_URI.get(name, XSD.string)
+    if t.startswith("owl:"):
+        return OWL[t.split(":", 1)[1]]
+    if t.startswith("rdfs:"):
+        return RDFS[t.split(":", 1)[1]]
+    if t.startswith("skos:"):
+        return SKOS[t.split(":", 1)[1]]
+    if re.match(r"^[a-zA-Z][a-zA-Z0-9+.-]*://", t):
+        return URIRef(t)
+    return default_base[safe_local_name(t)]
+
+
+LITERAL_ANNOTATIONS = {
+    "rdfs:label": RDFS.label,
+    "rdfs:comment": RDFS.comment,
+    "skos:preflabel": SKOS.prefLabel,
+    "skos:altlabel": SKOS.altLabel,
+    "skos:definition": SKOS.definition,
+}
+
+
+def parse_annotation_line(line: str) -> Optional[Tuple[URIRef, Literal | URIRef]]:
+    # Handles rdfs:label/comment, skos:prefLabel/altLabel/definition "..."@lang,
+    # prov:wasDerivedFrom <...>, skos:exactMatch <...>, owl:equivalentClass <...>
+    clean = line.rstrip(",").strip()
+    m_lit = re.match(r"(rdfs:label|rdfs:comment|skos:prefLabel|skos:altLabel|skos:definition)\s+\"(.*?)\"(?:@([A-Za-z]+(?:-[A-Za-z0-9]+)*))?",
+                     clean, re.I)
+    if m_lit:
+        key = m_lit.group(1).lower()
+        lang = m_lit.group(3) or ("en" if key.startswith("rdfs:") else None)
+        return LITERAL_ANNOTATIONS[key], Literal(m_lit.group(2), lang=lang)
+    m_iri = re.match(r"(prov:wasDerivedFrom|skos:exactMatch|owl:equivalentClass)\s+(.+)", clean, re.I)
+    if m_iri:
+        p = m_iri.group(1).lower()
+        pred = PROV.wasDerivedFrom if p == "prov:wasderivedfrom" else SKOS.exactMatch if p == "skos:exactmatch" else OWL.equivalentClass
+        return pred, parse_prefixed_or_uri(m_iri.group(2))
+    return None
+
+
+def parse_value_token(token: str) -> Literal | URIRef:
+    """
+    Value of a 'p value V' restriction or an individual fact:
+      "text"@en, "4278"^^xsd:integer, 4278, 40.6, true/false -> Literal
+      anything else (Name, :Name, <IRI>)                      -> individual IRI
+    """
+    t = token.strip().strip(",").strip()
+    m = re.match(r'^"(.*)"\^\^(\S+)$', t)
+    if m:
+        return Literal(m.group(1), datatype=parse_prefixed_or_uri(m.group(2)))
+    m = re.match(r'^"(.*)"(?:@([A-Za-z]+(?:-[A-Za-z0-9]+)*))?$', t)
+    if m:
+        return Literal(m.group(1), lang=m.group(2)) if m.group(2) else Literal(m.group(1), datatype=XSD.string)
+    if re.fullmatch(r"-?\d+", t):
+        return Literal(int(t), datatype=XSD.integer)
+    if re.fullmatch(r"-?\d+\.\d+", t):
+        return Literal(t, datatype=XSD.decimal)
+    if t.lower() in {"true", "false"}:
+        return Literal(t.lower() == "true")
+    return parse_prefixed_or_uri(t[1:] if t.startswith(":") else t)
+
+
+_RESTRICTION_RE = re.compile(
+    r"^(?P<prop><[^>]+>|[A-Za-z0-9_:\-]+)\s+"
+    r"(?:(?P<qual>some|only|value)\s+(?P<filler>.+)"
+    r"|(?P<card>exactly|min|max)\s+(?P<n>\d+)(?:\s+(?P<cfiller>.+))?)$"
+)
+
+
+def add_restriction_from_expr(g: Graph, class_uri: URIRef, expr: str) -> bool:
+    """
+    Parse a Manchester class expression of the forms
+        p some C | p only C | p value V | p exactly/min/max N [C]
+    and add 'class_uri SubClassOf <restriction>'. Returns False if expr is not a restriction.
+    Cardinalities with a filler become qualified cardinalities (owl:onClass / owl:onDataRange).
+    """
+    m = _RESTRICTION_RE.match(expr.strip())
+    if not m:
+        return False
+    prop_tok = m.group("prop")
+    prop = parse_prefixed_or_uri(prop_tok[1:] if prop_tok.startswith(":") else prop_tok)
+    b = BNode()
+    g.add((b, RDF.type, OWL.Restriction))
+    g.add((b, OWL.onProperty, prop))
+    if m.group("qual"):
+        q = m.group("qual")
+        if q == "value":
+            g.add((b, OWL.hasValue, parse_value_token(m.group("filler"))))
+        else:
+            pred = OWL.someValuesFrom if q == "some" else OWL.allValuesFrom
+            g.add((b, pred, parse_prefixed_or_uri(m.group("filler"))))
+    else:
+        n = Literal(int(m.group("n")), datatype=XSD.nonNegativeInteger)
+        filler_tok = (m.group("cfiller") or "").strip()
+        if filler_tok:
+            filler = parse_prefixed_or_uri(filler_tok)
+            qualified = {"exactly": OWL.qualifiedCardinality, "min": OWL.minQualifiedCardinality,
+                         "max": OWL.maxQualifiedCardinality}[m.group("card")]
+            g.add((b, qualified, n))
+            g.add((b, OWL.onDataRange if str(filler).startswith(str(XSD)) else OWL.onClass, filler))
+        else:
+            plain = {"exactly": OWL.cardinality, "min": OWL.minCardinality, "max": OWL.maxCardinality}[m.group("card")]
+            g.add((b, plain, n))
+    g.add((class_uri, RDFS.subClassOf, b))
+    return True
+
+
+FRAME_KEYWORDS = ("Annotations:", "SubClassOf:", "DisjointWith:", "EquivalentTo:", "HasKey:",
+                  "Domain:", "Range:", "SubPropertyOf:", "Types:", "Facts:")
+
+
+def split_top_level_commas(text: str) -> List[str]:
+    """Split on commas that are not inside quotes, parentheses, or <IRIs>."""
+    parts, buf, depth, in_quote, in_iri = [], [], 0, False, False
+    for ch in text:
+        if ch == '"':
+            in_quote = not in_quote
+        elif not in_quote:
+            if ch == "<":
+                in_iri = True
+            elif ch == ">":
+                in_iri = False
+            elif ch == "(" and not in_iri:
+                depth += 1
+            elif ch == ")" and not in_iri:
+                depth = max(0, depth - 1)
+            elif ch == "," and depth == 0 and not in_iri:
+                parts.append("".join(buf).strip())
+                buf = []
+                continue
+        buf.append(ch)
+    parts.append("".join(buf).strip())
+    return [p for p in parts if p]
+
+
+def normalize_frame_lines(rest: List[str]) -> List[str]:
+    """
+    Rewrite a Manchester frame body so that each axiom sits on its own
+    'Keyword: value' line. Handles the multi-line form
+        SubClassOf:
+            p some A,
+            B
+    and comma-separated lists on one line ('SubClassOf: A, B'), which the
+    line-based parser below would otherwise misread or drop.
+    Annotation lines are passed through unchanged.
+    """
+    out: List[str] = []
+    current: Optional[str] = None
+    for line in rest:
+        kw = next((k for k in FRAME_KEYWORDS if line.startswith(k)), None)
+        if kw:
+            current = kw
+            value = line[len(kw):].strip()
+            if kw == "Annotations:":
+                out.append(kw)
+                if value:
+                    out.append(value)
+                continue
+        elif current and current != "Annotations:":
+            value = line.strip()
+        else:
+            out.append(line)
+            continue
+        if current == "HasKey:":
+            # HasKey takes a whitespace-separated property list; keep it whole.
+            if value:
+                out.append(f"HasKey: {value}")
+            continue
+        for item in split_top_level_commas(value):
+            out.append(f"{current} {item}")
+    return out
+
+
+def clean_target(expr: str) -> str:
+    """Strip separators and redundant outer parentheses from an axiom target."""
+    t = expr.strip().strip(",").strip()
+    while t.startswith("(") and t.endswith(")"):
+        t = t[1:-1].strip()
+    return t
+
+
+def parse_llm_ontology(llm_output: str) -> Graph:
+    """
+    Tolerant parser for the Manchester subset used by RIGOR prompts.
+    It preserves labels/comments/provenance, domains/ranges, subclass links,
+    existential/universal restrictions, disjointness, external alignments, and HasKey.
+    """
+    g = Graph()
+    ensure_namespaces(g)
+    blocks = split_manchester_blocks(llm_output)
+
+    for block in blocks:
+        header = block[0]
+        rest = normalize_frame_lines(block[1:])
+        try:
+            kind, name = header.split(":", 1)
+            kind = kind.strip()
+            name = name.strip()
+            subject = parse_prefixed_or_uri(name) if name.startswith("<") else uri(name.lstrip(":"))
+
+            if kind == "Individual":
+                g.add((subject, RDF.type, OWL.NamedIndividual))
+                in_annotations = False
+                for line in rest:
+                    if line.startswith("Annotations:"):
+                        in_annotations = True
+                        continue
+                    if line.startswith(("Types:", "Facts:")):
+                        in_annotations = False
+                    if in_annotations:
+                        ann = parse_annotation_line(line)
+                        if ann:
+                            g.add((subject, ann[0], ann[1]))
+                        continue
+                    value = clean_target(line.split(":", 1)[1]) if ":" in line else ""
+                    if not value:
+                        continue
+                    if line.startswith("Types:"):
+                        g.add((subject, RDF.type, parse_prefixed_or_uri(value)))
+                    elif line.startswith("Facts:"):
+                        parts = value.split(None, 1)
+                        if len(parts) == 2:
+                            g.add((subject, parse_prefixed_or_uri(parts[0]), parse_value_token(parts[1])))
+
+            elif kind == "Class":
+                g.add((subject, RDF.type, OWL.Class))
+                in_annotations = False
+                for line in rest:
+                    if line.startswith("Annotations:"):
+                        in_annotations = True
+                        continue
+                    if line.startswith(("SubClassOf:", "DisjointWith:", "EquivalentTo:", "HasKey:")):
+                        in_annotations = False
+                    if in_annotations:
+                        ann = parse_annotation_line(line)
+                        if ann:
+                            g.add((subject, ann[0], ann[1]))
+                        continue
+                    if line.startswith(("SubClassOf:", "DisjointWith:", "EquivalentTo:")):
+                        if not clean_target(line.split(":", 1)[1]):
+                            print(f"  Parser skipped empty '{line.split(':', 1)[0]}' axiom on {name}")
+                            continue
+                    if line.startswith("SubClassOf:"):
+                        expr = clean_target(line.split(":", 1)[1])
+                        if not add_restriction_from_expr(g, subject, expr):
+                            g.add((subject, RDFS.subClassOf, parse_prefixed_or_uri(expr)))
+                    elif line.startswith("DisjointWith:"):
+                        target = parse_prefixed_or_uri(clean_target(line.split(":", 1)[1]))
+                        g.add((subject, OWL.disjointWith, target))
+                    elif line.startswith("EquivalentTo:"):
+                        target = parse_prefixed_or_uri(clean_target(line.split(":", 1)[1]))
+                        g.add((subject, OWL.equivalentClass, target))
+                    elif line.startswith("HasKey:"):
+                        props = [uri(p) for p in line.split(":", 1)[1].split()]
+                        add_haskey(g, subject, props)
+
+            elif kind in {"DataProperty", "ObjectProperty"}:
+                rdf_type = OWL.DatatypeProperty if kind == "DataProperty" else OWL.ObjectProperty
+                g.add((subject, RDF.type, rdf_type))
+                in_annotations = False
+                for line in rest:
+                    if line.startswith("Annotations:"):
+                        in_annotations = True
+                        continue
+                    if line.startswith(("Domain:", "Range:", "SubPropertyOf:", "EquivalentTo:")):
+                        in_annotations = False
+                    if in_annotations:
+                        ann = parse_annotation_line(line)
+                        if ann:
+                            g.add((subject, ann[0], ann[1]))
+                        continue
+                    if line.startswith(("Domain:", "Range:", "SubPropertyOf:", "EquivalentTo:")):
+                        if not clean_target(line.split(":", 1)[1]):
+                            print(f"  Parser skipped empty '{line.split(':', 1)[0]}' axiom on {name}")
+                            continue
+                    if line.startswith("Domain:"):
+                        g.add((subject, RDFS.domain, parse_prefixed_or_uri(line.split(":", 1)[1].strip())))
+                    elif line.startswith("Range:"):
+                        rng = line.split(":", 1)[1].strip()
+                        if kind == "DataProperty":
+                            if rng.startswith("xsd:"):
+                                g.add((subject, RDFS.range, parse_prefixed_or_uri(rng)))
+                            else:
+                                # Prevent invalid non-XSD datatype ranges from entering the graph.
+                                g.add((subject, RDFS.range, XSD.string))
+                                g.add((subject, RDFS.comment, Literal(f"Parser corrected non-XSD datatype range '{rng}' to xsd:string.", lang="en")))
+                        else:
+                            g.add((subject, RDFS.range, parse_prefixed_or_uri(rng)))
+                    elif line.startswith("SubPropertyOf:"):
+                        g.add((subject, RDFS.subPropertyOf, parse_prefixed_or_uri(line.split(":", 1)[1].strip())))
+                    elif line.startswith("EquivalentTo:"):
+                        g.add((subject, OWL.equivalentProperty, parse_prefixed_or_uri(line.split(":", 1)[1].strip())))
+        except Exception as e:
+            print(f"  Parser skipped block '{header[:80]}': {e}")
+
+    return g
+
+# =========================================================
+# DETERMINISTIC VALIDATION
+# =========================================================
+
+@dataclass
+class ValidationReport:
+    ok: bool
+    errors: List[str] = field(default_factory=list)
+    warnings: List[str] = field(default_factory=list)
+
+    def add_error(self, msg: str) -> None:
+        self.ok = False
+        self.errors.append(msg)
+
+    def add_warning(self, msg: str) -> None:
+        self.warnings.append(msg)
+
+
+def validate_graph_against_rigor(g: Graph, schema: Schema) -> ValidationReport:
+    report = ValidationReport(ok=True)
+
+    # Type consistency: no property URI may be both object and datatype property.
+    obj_props = set(g.subjects(RDF.type, OWL.ObjectProperty))
+    data_props = set(g.subjects(RDF.type, OWL.DatatypeProperty))
+    for p in sorted(obj_props & data_props, key=str):
+        report.add_error(f"Property {p} is both owl:ObjectProperty and owl:DatatypeProperty")
+
+    # Exactly one domain/range per named property.
+    for p in sorted(obj_props | data_props, key=str):
+        domains = list(g.objects(p, RDFS.domain))
+        ranges = list(g.objects(p, RDFS.range))
+        if len(domains) != 1:
+            report.add_error(f"Property {p} has {len(domains)} domains, expected exactly 1")
+        if len(ranges) != 1:
+            report.add_error(f"Property {p} has {len(ranges)} ranges, expected exactly 1")
+        if p in data_props and ranges and not str(ranges[0]).startswith(str(XSD)):
+            report.add_error(f"Datatype property {p} has non-XSD range {ranges[0]}")
+        if p in obj_props and domains and ranges and domains[0] == ranges[0]:
+            comments = " ".join(str(c).lower() for c in g.objects(p, RDFS.comment))
+            if "recursive" not in comments and "self" not in comments:
+                report.add_error(f"Object property {p} is self-referential without explicit recursive justification")
+
+    # Schema coverage and FK correctness from deterministic mapping.
+    for table_name, table in schema.items():
+        class_uri = uri(to_class_name(table_name))
+        if (class_uri, RDF.type, OWL.Class) not in g:
+            report.add_error(f"Missing class for table {table_name}")
+
+        fk_cols = {fk.column: fk for fk in table.foreign_keys}
+        for col in table.columns.values():
+            if is_etl_column(col.name):
+                continue
+            if col.name in fk_cols:
+                fk = fk_cols[col.name]
+                op = uri(object_property_name_for_fk(fk, table_name))
+                if (op, RDF.type, OWL.ObjectProperty) not in g:
+                    report.add_error(f"Missing ObjectProperty for FK {table_name}.{col.name} -> {fk.references_table}.{fk.references_column}")
+                dp = uri(data_property_name(table_name, col.name))
+                if (dp, RDF.type, OWL.DatatypeProperty) in g:
+                    report.add_error(f"FK column {table_name}.{col.name} also appears as DatatypeProperty {dp}")
+            else:
+                dp = uri(data_property_name(table_name, col.name))
+                if (dp, RDF.type, OWL.DatatypeProperty) not in g:
+                    report.add_error(f"Missing DatatypeProperty for non-FK column {table_name}.{col.name}")
+
+    # Annotation/provenance completeness warnings for named classes/properties.
+    for elem in set(g.subjects(RDF.type, OWL.Class)) | obj_props | data_props:
+        if isinstance(elem, BNode):
+            continue
+        if not list(g.objects(elem, RDFS.label)):
+            report.add_warning(f"Missing rdfs:label for {elem}")
+        if not list(g.objects(elem, RDFS.comment)):
+            report.add_warning(f"Missing rdfs:comment for {elem}")
+        if not list(g.objects(elem, PROV.wasDerivedFrom)):
+            report.add_warning(f"Missing prov:wasDerivedFrom for {elem}")
+
+    return report
+
+
+def drop_duplicate_restrictions(core: Graph, delta: Graph) -> Graph:
+    """
+    Remove 'C SubClassOf <restriction>' axioms from delta that already exist in core
+    (some/only/value/cardinality restrictions alike).
+    Restrictions are blank nodes, so re-parsing an existing fragment would otherwise duplicate them.
+    """
+    def signature(g: Graph, b: BNode) -> frozenset:
+        # All (predicate, object) pairs of the restriction node; literals compared by value.
+        return frozenset((p, o.toPython() if isinstance(o, Literal) else o) for p, o in g.predicate_objects(b))
+
+    existing = {
+        (c, signature(core, b))
+        for c, b in core.subject_objects(RDFS.subClassOf)
+        if isinstance(b, BNode) and (b, RDF.type, OWL.Restriction) in core
+    }
+    for c, b in list(delta.subject_objects(RDFS.subClassOf)):
+        if isinstance(b, BNode) and (c, signature(delta, b)) in existing:
+            delta.remove((c, RDFS.subClassOf, b))
+            delta.remove((b, None, None))
+    return delta
+
+
+def merge_graph_strict(core: Graph, delta: Graph) -> None:
+    """Merge delta, replacing duplicate labels/comments from same subject only by union semantics."""
+    core += delta
 
 # =========================================================
 # MAIN PIPELINE
 # =========================================================
 
 def run_semantic_enrichment(
-    schema_path=SCHEMA_PATH, docs_path=DOCS_PATH, ontology_path=ONTOLOGY_PATH,
-    core_owl_path=CORE_OWL_PATH, output_path=OUTPUT_PATH,
-    direct_mappings_dir=DIRECT_MAPPINGS_DIR,
-):
-    print("=" * 60)
-    print("Semantic Enrichment Pipeline")
-    print("=" * 60)
+    schema_path: Path | str = SCHEMA_PATH,
+    docs_path: Path | str = DOCS_PATH,
+    ontology_path: Path | str = ONTOLOGY_PATH,
+    core_owl_path: Path | str = CORE_OWL_PATH,
+    output_path: Path | str = OUTPUT_PATH,
+    direct_mappings_dir: Path | str = DIRECT_MAPPINGS_DIR,
+    model: str = DEFAULT_MODEL,
+    use_llm: bool = True,
+    *,
+    schema: Optional[Schema] = None,
+    gen_llm_factory: Optional[Callable[[OpenRouterLLM], Any]] = OntologyLLM,
+    judge_llm_factory: Callable[[OpenRouterLLM], Any] = JudgeLLM,
+    direct_mapping_fn: Callable[[str, Schema], Graph] = direct_mapping_graph_for_table,
+    render_fn: Callable[[str, Schema], str] = render_direct_mapping_manchester,
+    traversal_fn: Callable[[Schema], List[str]] = traverse_schema_fk_order,
+    extra_validators: Sequence[Callable[[Graph, Graph, str], List[str]]] = (),
+    title: str = "RIGOR",
+    llm_client: Optional[OpenRouterLLM] = None,
+) -> Graph:
+    """
+    Run the RIGOR loop. All keyword-only arguments default to the original SQL behaviour.
 
-    os.makedirs(direct_mappings_dir, exist_ok=True)
+    Text mode (see text_app.py) injects:
+      schema            : preloaded pseudo-schema built from text
+      gen_llm_factory   : None -> Judge-only mode; the Judge reviews and corrects the
+                          deterministic fragment directly instead of a Gen-LLM delta
+      judge_llm_factory : text-worded Judge
+      direct_mapping_fn / render_fn : text-aware direct mapping (definitions, is_a, chunk provenance)
+      traversal_fn      : ordering that also puts is_a parents first
+      extra_validators  : fn(candidate_graph, delta_graph, unit_name) -> list of error strings;
+                          errors are fed back through the same correction-hint loop
+    """
+    print("=" * 70)
+    print(title)
+    print("=" * 70)
 
-    print("\n1. Loading schema...")
-    full_schema = load_schema_from_json(schema_path)
-    print(f"   {len(full_schema)} tables")
+    output_path = Path(output_path)
+    direct_mappings_dir = Path(direct_mappings_dir)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    direct_mappings_dir.mkdir(parents=True, exist_ok=True)
 
-    print("\n2. Document retriever...")
-    try:   doc_retriever = create_document_retriever(docs_path)
-    except Exception as e:
-        print(f"   Warning: {e}"); doc_retriever = lambda x: []
+    print("\n1. Loading and cleaning schema...")
+    if schema is None:
+        schema = load_schema_from_json(schema_path)
+    print(f"   {len(schema)} tables after schema load")
 
-    print("\n3. Ontology processor...")
-    try:   ontology_processor = create_ontology_processor(ontology_path)
-    except Exception as e:
-        print(f"   Warning: {e}"); ontology_processor = lambda x: []
+    print("\n2. Initialising local embedding model...")
+    _ = embed_texts(["warmup"])
+    print(f"   Model: {EMBED_MODEL_NAME}")
 
-    print("\n4. Core ontology...")
+    print("\n3. Building document FAISS index...")
+    docs = load_text_documents(docs_path)
+    doc_chunks: List[str] = []
+    for filename, content in docs.items():
+        for chunk in chunk_text(content):
+            doc_chunks.append(f"[{filename}]\n{chunk}")
+    doc_index = build_faiss_index_from_embeddings(embed_texts(doc_chunks)) if doc_chunks else None
+    print(f"   Indexed {len(doc_chunks)} document chunks")
+
+    print("\n4. Building external ontology FAISS index...")
+    onto_chunks = load_external_ontologies(ontology_path)
+    onto_index = build_faiss_index_from_embeddings(embed_texts(onto_chunks)) if onto_chunks else None
+    print(f"   Indexed {len(onto_chunks)} ontology chunks")
+
+    print("\n5. Loading seed core ontology...")
     core = Graph()
-    core.bind("owl", OWL); core.bind("xsd", XSD); core.bind("rdfs", RDFS)
-    core.bind("", Namespace("http://example.org/ontology#"))
-    if os.path.exists(core_owl_path):
-        try:   core.parse(core_owl_path, format="xml"); print(f"   {len(core)} triples loaded")
-        except Exception as e: print(f"   Warning: {e}")
-    else:
-        print("   No core ontology — starting empty")
-
-    print("\n5. OpenRouter...")
-    api_key = os.environ.get("OPENROUTER_API_KEY")
-    if not api_key:
-        print("   ERROR: OPENROUTER_API_KEY not set.")
-        print("   Windows : set OPENROUTER_API_KEY=your_key")
-        print("   Linux   : export OPENROUTER_API_KEY=your_key")
-        return
-    llm = OntologyLLM(OpenRouterLLM(api_key))
-    print("   Ready")
-
-    total = len(full_schema)
-    print(f"\n6. Processing {total} tables...")
-    for idx, table_name in enumerate(full_schema.keys(), start=1):
-        print(f"\n{'='*50}\n[{idx}/{total}] {table_name}\n{'='*50}")
+    ensure_namespaces(core)
+    core_owl_path = Path(core_owl_path)
+    if core_owl_path.exists():
         try:
-            dm = generate_direct_mapping(table_name, full_schema)
-            dm_file = os.path.join(direct_mappings_dir, f"{table_name}_direct.owl")
-            with open(dm_file, "w", encoding="utf-8") as f: f.write(dm)
-            print(f"   Direct mapping saved: {dm_file}")
+            core.parse(str(core_owl_path), format="xml")
+            ensure_namespaces(core)
+            print(f"   Loaded {len(core)} seed triples from {core_owl_path}")
+        except Exception as e:
+            print(f"   Warning: failed to load seed core ontology: {e}")
+    else:
+        print("   No seed core ontology found; starting with an empty core")
 
-            response = llm.generate(
-                table_name=table_name,
-                direct_mapping=dm,
-                schema_str=extract_relevant_schema(table_name, full_schema),
-                documents="\n".join(doc_retriever(table_name)[:3]),
-                existing_ontology="\n".join(ontology_processor(table_name)),
-            )
-            if response:
-                core += parse_llm_ontology(response, core)
-                print(f"   OK — total classes: {len(list(core.subjects(RDF.type, OWL.Class)))}")
-            else:
-                print("   No LLM response — skipped")
+    gen_llm: Optional[Any] = None
+    judge_llm: Optional[Any] = None
+    if use_llm:
+        print("\n6. Initialising LLM clients...")
+        api_key = os.getenv("OPENROUTER_API_KEY")
+        if llm_client is None and not api_key:
+            print("   OPENROUTER_API_KEY is not set; continuing in deterministic Direct Mapping only mode")
+            use_llm = False
+        else:
+            if llm_client is None:
+                llm_client = OpenRouterLLM(api_key, model=model)
+            gen_llm = gen_llm_factory(TaggedClient(llm_client, "gen")) if gen_llm_factory is not None else None
+            judge_llm = judge_llm_factory(TaggedClient(llm_client, "judge"))
+            print(f"   Model: {llm_client.model}")
+            if gen_llm is None:
+                print("   Gen-LLM disabled: Judge-only mode (Judge reviews/corrects the deterministic fragment)")
+
+    print("\n7. Computing traversal order...")
+    traversal_order = traversal_fn(schema)
+    for i, t in enumerate(traversal_order, 1):
+        print(f"   {i}. {t}")
+
+    print("\n8. Processing tables...")
+    for idx, table_name in enumerate(traversal_order, start=1):
+        print(f"\n{'=' * 60}")
+        print(f"[{idx}/{len(traversal_order)}] {table_name}")
+        print(f"{'=' * 60}")
+
+        try:
+            retrieval_query = build_retrieval_query(table_name, schema)
+            print(f"   Retrieval query: {retrieval_query}")
+
+            # A. Deterministic Direct Mapping: merged first to guarantee coverage.
+            dm_graph = direct_mapping_fn(table_name, schema)
+            merge_graph_strict(core, dm_graph)
+            dm_text = render_fn(table_name, schema)
+            dm_file = direct_mappings_dir / f"{table_name}_direct.owl"
+            dm_file.write_text(dm_text, encoding="utf-8")
+            print(f"   Direct mapping merged and saved: {dm_file}")
+
+            # B. Retrieve context from current O_t, docs, and external ontologies.
+            core_chunks = build_core_ontology_chunks(core)
+            core_index = build_faiss_index_from_embeddings(embed_texts(core_chunks)) if core_chunks else None
+            core_ctx = retrieve_top_k(retrieval_query, core_index, core_chunks, k=3) if core_index is not None else []
+            docs_ctx = retrieve_top_k(retrieval_query, doc_index, doc_chunks, k=3) if doc_index is not None else []
+            onto_ctx = retrieve_top_k(retrieval_query, onto_index, onto_chunks, k=3) if onto_index is not None else []
+            print(f"   Retrieved {len(core_ctx)} core chunks, {len(docs_ctx)} doc chunks, {len(onto_ctx)} external chunks")
+
+            schema_str = cleaned_schema_json_for_table(table_name, schema)
+            fk_str = format_foreign_keys(table_name, schema)
+            core_text = "\n\n".join(core_ctx) if core_ctx else "None"
+            doc_text = "\n\n".join(docs_ctx) if docs_ctx else "None"
+            ext_text = "\n\n".join(onto_ctx) if onto_ctx else "None"
+
+            
+            # C. Optional LLM enrichment, Judge validation, deterministic validation, and retry.
+            if use_llm and judge_llm:
+                correction_hint = ""
+                accepted_delta_graph = None
+                # Judge-only mode: the fragment under review starts as the deterministic
+                # mapping and becomes the Judge's last corrected fragment on retries.
+                review_text = dm_text
+
+                for attempt in range(1, MAX_JUDGE_RETRIES + 2):
+                    judge_kwargs: Dict[str, Any] = {}
+                    if gen_llm is not None:
+                        print(f"   Gen-LLM enrichment attempt {attempt}...")
+
+                        delta_raw = gen_llm.generate(
+                            table_name=table_name,
+                            direct_mapping=dm_text,
+                            schema_str=schema_str,
+                            foreign_keys_str=fk_str,
+                            documents=doc_text,
+                            core_context=core_text,
+                            external_context=ext_text,
+                            correction_hint=correction_hint,
+                        )
+
+                        if not delta_raw:
+                            correction_hint = (
+                                "The previous Gen-LLM response was empty. "
+                                "Return a valid Manchester Syntax delta ontology."
+                            )
+                            continue
+                    else:
+                        delta_raw = review_text
+                        # Without a Gen-LLM, the Judge itself must see retrieval context and
+                        # the correction hint, because it is the only component that can fix issues.
+                        judge_kwargs = {
+                            "documents": doc_text,
+                            "external_context": ext_text,
+                            "correction_hint": correction_hint,
+                        }
+
+                    print(f"   Judge-LLM validation attempt {attempt}...")
+                    verdict = judge_llm.judge(
+                        table_name=table_name,
+                        direct_mapping=dm_text,
+                        delta_ontology=delta_raw,
+                        schema_context=schema_str,
+                        foreign_keys_str=fk_str,
+                        core_context=core_text,
+                        **judge_kwargs,
+                    )
+
+                    print(f"   Decision: {verdict['decision']}")
+
+                    if verdict["critical"]:
+                        for issue in verdict["critical"]:
+                            print(f"     Critical: {issue}")
+
+                    # Judge rejected: send Judge critical issues back to Gen-LLM.
+                    if verdict["decision"] == "REJECTED":
+                        correction_hint = (
+                            "The previous attempt was rejected by the Judge-LLM. "
+                            "Fix ALL of these critical issues:\n"
+                            + "\n".join(f"- {x}" for x in verdict["critical"])
+                        )
+                        continue
+
+                    # Judge approved or corrected: choose the fragment to parse.
+                    accepted_text = (
+                        verdict["corrected"]
+                        if verdict["decision"] == "APPROVED_WITH_CORRECTIONS" and verdict["corrected"]
+                        else delta_raw
+                    )
+
+                    # Parse and run deterministic graph validation before merge.
+                    if gen_llm is None and verdict["decision"] == "APPROVED" and accepted_text == dm_text:
+                        delta_graph = Graph()  # Judge-only: approved deterministic fragment is already merged
+                        ensure_namespaces(delta_graph)
+                    else:
+                        delta_graph = parse_llm_ontology(accepted_text)
+                        if gen_llm is None:
+                            delta_graph = drop_duplicate_restrictions(core, delta_graph)
+
+                    candidate = Graph()
+                    ensure_namespaces(candidate)
+                    candidate += core
+                    candidate += delta_graph
+
+                    # Important: validate only tables processed so far, not future tables.
+                    processed_schema = {
+                        t: schema[t]
+                        for t in traversal_order[:idx]
+                    }
+
+                    report = validate_graph_against_rigor(candidate, processed_schema)
+                    for validator in extra_validators:
+                        for err in validator(candidate, delta_graph, table_name):
+                            report.add_error(err)
+
+                    if gen_llm is None:
+                        review_text = accepted_text
+
+                    if report.ok:
+                        accepted_delta_graph = delta_graph
+                        print(f"   Deterministic graph validation passed")
+                        break
+
+                    # Deterministic validation failed: send those errors back to Gen-LLM.
+                    print("   Deterministic graph validation failed:")
+                    for err in report.errors[:20]:
+                        print(f"     - {err}")
+
+                    correction_hint = (
+                        "The previous fragment passed or was corrected by the Judge-LLM, "
+                        "but failed deterministic RDF graph validation after parsing. "
+                        "Fix ALL of these structural errors:\n"
+                        + "\n".join(f"- {x}" for x in report.errors[:20])
+                        + "\nReturn only corrected Manchester Syntax."
+                    )
+
+                if accepted_delta_graph is not None:
+                    merge_graph_strict(core, accepted_delta_graph)
+                    print(f"   Delta merged: {len(accepted_delta_graph)} triples")
+                else:
+                    print("   No valid semantic delta after retries; deterministic mapping retained")
+            table_report = validate_graph_against_rigor(core, {table_name: schema[table_name]})
+            if not table_report.ok:
+                raise RuntimeError("Post-table validation failed:\n" + "\n".join(table_report.errors))
+            if table_report.warnings:
+                print(f"   Warnings: {len(table_report.warnings)} annotation/provenance warnings")
+
+            n_cls = len(set(core.subjects(RDF.type, OWL.Class)))
+            n_dp = len(set(core.subjects(RDF.type, OWL.DatatypeProperty)))
+            n_op = len(set(core.subjects(RDF.type, OWL.ObjectProperty)))
+            print(f"   Core now has {n_cls} classes, {n_dp} data properties, {n_op} object properties")
 
         except Exception as e:
-            import traceback; traceback.print_exc()
+            print(f"   ERROR processing {table_name}: {e}")
+            raise
 
-    print("\n7. Saving...")
-    core.serialize(output_path, format="xml")
-    print(f"\nDone! -> {output_path}  ({len(core)} triples)")
+    print("\n9. Final deterministic RIGOR validation...")
+    final_report = validate_graph_against_rigor(core, schema)
+    if not final_report.ok:
+        print("   Final validation failed:")
+        for err in final_report.errors:
+            print(f"     - {err}")
+        raise RuntimeError("Final ontology failed deterministic RIGOR validation")
+    if final_report.warnings:
+        print(f"   Final validation passed with {len(final_report.warnings)} warnings")
+        for warn in final_report.warnings[:20]:
+            print(f"     Warning: {warn}")
+        if len(final_report.warnings) > 20:
+            print(f"     ... {len(final_report.warnings) - 20} more warnings")
+    else:
+        print("   Final validation passed with no warnings")
+
+    print("\n10. Saving final ontology...")
+    ensure_namespaces(core)
+    core.add((URIRef(ONTOLOGY_IRI), RDF.type, OWL.Ontology))
+    core.add((URIRef(ONTOLOGY_IRI), PROV.generatedAtTime, Literal(datetime.now(timezone.utc).isoformat(), datatype=XSD.dateTime)))
+    core.serialize(str(output_path), format="xml")
+    print(f"\nDone -> {output_path} ({len(core)} triples)")
+    print("=" * 70)
+    return core
 
 # =========================================================
 # ENTRY POINT

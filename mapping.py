@@ -1,6 +1,17 @@
 """
-    Set INPUT_JSON and OUTPUT_FILE below, then:
-        python mapping.py
+Direct Mapping Generator
+Converts a SQL schema JSON to OWL 2 Manchester Syntax.
+
+Improvements over original:
+  - ETL / system artefact columns are filtered out before generation
+  - Date / time columns that are typed as FLOAT or TEXT are corrected
+    to xsd:date or xsd:dateTime
+  - Self-referential ObjectProperties are suppressed (lookup tables)
+  - Provenance individuals included
+  - Per-table Manchester files can also be generated (used by app.py)
+
+Set INPUT_JSON and OUTPUT_FILE below, then:
+    python mapping.py
 """
 
 import json
@@ -11,9 +22,25 @@ from pathlib import Path
 # CONFIGURE THESE
 # =========================================================
 
-INPUT_JSON   = r"C:\\Users\\athis\\Desktop\\RAGA\\RIGOR Framework\\sql_schema\\schema_rd.json"
-OUTPUT_FILE  = "./output_mapping.owl"
+BASE_PATH    = Path(__file__).resolve().parent
+
+INPUT_JSON   = f"{BASE_PATH}/sql_schema/schema_chinook.json"
+OUTPUT_FILE  = f"{BASE_PATH}/output/direct_mapping_chinook.owl"
 ONTOLOGY_IRI = "http://example.org/ontology"
+
+# =========================================================
+# ETL / SYSTEM ARTEFACT FILTER
+# Columns matching these rules have no clinical meaning and
+# should not appear in the ontology.  Extend as needed when
+# onboarding a new schema.
+# =========================================================
+
+ETL_PREFIXES = ("s_",)
+ETL_EXACT    = {"s_ColLineage", "s_Generation", "s_GUID", "s_Lineage"}
+
+def is_etl_column(col_name: str) -> bool:
+    """Return True if the column is a database/ETL system artefact."""
+    return col_name in ETL_EXACT or any(col_name.startswith(p) for p in ETL_PREFIXES)
 
 # =========================================================
 # SQL TO XSD TYPE MAP
@@ -24,7 +51,7 @@ SQL_TO_XSD = {
     "INT":       "xsd:integer",
     "SMALLINT":  "xsd:integer",
     "BIGINT":    "xsd:integer",
-    "TINYINT":   "xsd:boolean",   
+    "TINYINT":   "xsd:boolean",
     "BOOLEAN":   "xsd:boolean",
     "BOOL":      "xsd:boolean",
     "FLOAT":     "xsd:float",
@@ -42,11 +69,25 @@ SQL_TO_XSD = {
     "BLOB":      "xsd:base64Binary",
 }
 
-def get_xsd_type(sql_type):
+def get_xsd_type(sql_type: str) -> str:
     base = str(sql_type).upper().split("(")[0].strip()
     return SQL_TO_XSD.get(base, "xsd:string")
 
-def to_class_name(table_name):
+def fix_date_type(col_name: str, xsd_type: str) -> str:
+    """
+    Correct date/time columns that were stored as FLOAT or TEXT in the
+    database schema.  Any column whose name contains 'date', 'time',
+    'timestamp', or 'created_at' is promoted to xsd:date or xsd:dateTime.
+    """
+    lower = col_name.lower()
+    if xsd_type in ("xsd:float", "xsd:string"):
+        if "datetime" in lower or "timestamp" in lower or lower == "created_at":
+            return "xsd:dateTime"
+        if "date" in lower or "time" in lower:
+            return "xsd:date"
+    return xsd_type
+
+def to_class_name(table_name: str) -> str:
     """'patient_data' -> 'PatientData'"""
     return "".join(part.capitalize() for part in table_name.split("_"))
 
@@ -57,25 +98,35 @@ def to_class_name(table_name):
 def parse_table(table_name, table_value):
     """
     Returns:
-        columns     : { col_name: sql_type_string }
+        columns     : { col_name: xsd_type_string }  (ETL columns removed)
         foreign_keys: { col_name: (referenced_table, referenced_col) }
     """
     columns      = {}
     foreign_keys = {}
 
-    # --- Detect format ---
     if "columns" in table_value and isinstance(table_value["columns"], dict):
-        # Format B: nested with explicit foreign_keys list
-        columns = table_value["columns"]
+        raw_cols = table_value["columns"]
+        for col, dtype in raw_cols.items():
+            if is_etl_column(col):
+                continue                          # ← drop ETL artefacts
+            xsd = get_xsd_type(dtype)
+            xsd = fix_date_type(col, xsd)         # ← correct date types
+            columns[col] = xsd
 
         for fk in table_value.get("foreign_keys", []):
-            col        = fk.get("column")
-            ref_table  = fk.get("references_table")
-            ref_col    = fk.get("references_column")
+            col       = fk.get("column")
+            ref_table = fk.get("references_table")
+            ref_col   = fk.get("references_column")
             if col and ref_table and ref_col:
                 foreign_keys[col] = (ref_table, ref_col)
     else:
-        columns = table_value
+        # Flat format — apply same filters
+        for col, dtype in table_value.items():
+            if is_etl_column(col):
+                continue
+            xsd = get_xsd_type(dtype)
+            xsd = fix_date_type(col, xsd)
+            columns[col] = xsd
 
     return columns, foreign_keys
 
@@ -85,59 +136,66 @@ def detect_primary_key(table_name, columns):
       1. 'id'
       2. '<table>_id'
       3. '<table_singularized>_id'
-      4. First INTEGER column
+      4. First integer column
       5. First column (fallback)
     """
     col_names = list(columns.keys())
 
     if "id" in col_names:
         return "id"
-
     for candidate in [f"{table_name}_id", f"{table_name.rstrip('s')}_id"]:
         if candidate in col_names:
             return candidate
-
     for col, dtype in columns.items():
-        if get_xsd_type(dtype) == "xsd:integer":
+        if dtype == "xsd:integer":
             return col
-
     return col_names[0]
 
 def infer_foreign_keys(table_name, columns, all_table_names, pk_index):
     """
-    Fallback FK inference for Format A schemas (no explicit FK list).
+    Fallback FK inference for schemas without an explicit FK list.
     Uses naming convention rules only.
     """
     own_pk = pk_index[table_name]
-    fks = {}
+    fks    = {}
 
     for col, dtype in columns.items():
-        if str(dtype).upper() == "TINYINT":
+        # TINYINT columns are boolean flags — never FKs
+        if dtype == "xsd:boolean":
             continue
-        if get_xsd_type(dtype) != "xsd:integer":
+        if dtype != "xsd:integer":
             continue
         if col == own_pk:
             continue
 
-        parent_table = None
+        parent = None
 
         if col.endswith("_id"):
             base = col[:-3]
             if base in all_table_names and base != table_name:
-                parent_table = base
+                parent = base
 
-        if parent_table is None and col.endswith("id") and not col.endswith("_id"):
+        if parent is None and col.endswith("id") and not col.endswith("_id"):
             base = col[:-2]
             if base in all_table_names and base != table_name:
-                parent_table = base
+                parent = base
 
-        if parent_table is None and col in all_table_names and col != table_name:
-            parent_table = col
+        if parent is None and col in all_table_names and col != table_name:
+            parent = col
 
-        if parent_table:
-            fks[col] = (parent_table, pk_index.get(parent_table, f"{parent_table}_id"))
+        if parent:
+            fks[col] = (parent, pk_index.get(parent, f"{parent}_id"))
 
     return fks
+
+def is_self_referential(col, ref_table, table_name):
+    """
+    Return True if the FK would create a self-referential ObjectProperty
+    (domain == range), which is always semantically incorrect for lookup
+    tables.  Such properties are suppressed; RIGOR will generate the
+    correct version.
+    """
+    return to_class_name(ref_table) == to_class_name(table_name)
 
 # =========================================================
 # GENERATE MANCHESTER SYNTAX
@@ -146,6 +204,7 @@ def infer_foreign_keys(table_name, columns, all_table_names, pk_index):
 def generate_manchester(schema, ontology_iri):
     timestamp = datetime.now(timezone.utc).isoformat()
 
+    # Parse all tables
     parsed = {}
     for table_name, table_value in schema.items():
         columns, fks = parse_table(table_name, table_value)
@@ -156,6 +215,7 @@ def generate_manchester(schema, ontology_iri):
         for t in parsed
     }
 
+    # Infer missing FKs
     all_table_names = set(parsed.keys())
     for table_name, data in parsed.items():
         if not data["fks"]:
@@ -163,13 +223,12 @@ def generate_manchester(schema, ontology_iri):
                 table_name, data["columns"], all_table_names, pk_index
             )
 
-    lines = []
-
-    lines += [
-        "Prefix: xsd:  <http://www.w3.org/2001/XMLSchema#>",
-        "Prefix: prov: <http://www.w3.org/ns/prov#>",
-        "Prefix: owl:  <http://www.w3.org/2002/07/owl#>",
-        "",
+    lines = [
+    f"Prefix: : <{ontology_iri}#>",
+    "Prefix: xsd: <http://www.w3.org/2001/XMLSchema#>",
+    "Prefix: prov: <http://www.w3.org/ns/prov#>",
+    "Prefix: owl: <http://www.w3.org/2002/07/owl#>",
+    "",
         f"Ontology: <{ontology_iri}>",
         "",
         "Annotations:",
@@ -181,44 +240,51 @@ def generate_manchester(schema, ontology_iri):
     for table_name, data in parsed.items():
         class_name = to_class_name(table_name)
         columns    = data["columns"]
-        fks        = data["fks"]  
+        fks        = data["fks"]
         pk         = pk_index[table_name]
 
-        lines.append(f"Class: {class_name}")
-        lines.append(f"    HasKey: {pk}")
+        lines.append(f"Class: :{class_name}")
+        lines.append(f"    HasKey: :{pk}")
         lines.append("")
 
         for col, (ref_table, ref_col) in fks.items():
+            # Suppress self-referential ObjectProperties
+            if is_self_referential(col, ref_table, table_name):
+                continue
             prop_name   = f"has{to_class_name(ref_table)}"
             range_class = to_class_name(ref_table)
-            lines.append(f"ObjectProperty: {prop_name}")
-            lines.append(f"    Domain: {class_name}")
-            lines.append(f"    Range:  {range_class}")
-            lines.append("")
+            lines += [
+f"ObjectProperty: :{prop_name}",
+f"    Domain: :{class_name}",
+f"    Range:  {range_class}",
+                "",
+            ]
 
-        for col, dtype in columns.items():
+        for col, xsd_type in columns.items():
             if col == pk:
                 continue
             if col in fks:
                 continue
-            lines.append(f"DataProperty: {col}")
-            lines.append(f"    Domain: {class_name}")
-            lines.append(f"    Range:  {get_xsd_type(dtype)}")
-            lines.append("")
+            lines += [
+f"DataProperty: :{col}",
+f"    Domain: :{class_name}",
+                f"    Range:  :{xsd_type}",
+                "",
+            ]
 
     lines += [
-        "Individual: DirectMappingActivity",
-        "    Types: prov:Activity",
-        "    Facts:",
-        "        prov:used SchemaJSON,",
-        "        prov:wasAssociatedWith OntologyGeneratorScript",
-        "",
-        "Individual: SchemaJSON",
-        "    Types: prov:Entity",
-        "",
-        "Individual: OntologyGeneratorScript",
-        "    Types: prov:SoftwareAgent",
-        "",
+"Individual: :DirectMappingActivity",
+"    Types: prov:Activity",
+"    Facts:",
+"        prov:used :SchemaJSON,",
+"        prov:wasAssociatedWith :OntologyGeneratorScript",
+"",
+"Individual: :SchemaJSON",
+"    Types: prov:Entity",
+"",
+"Individual: :OntologyGeneratorScript",
+"    Types: prov:SoftwareAgent",
+"",
     ]
 
     return "\n".join(lines)
@@ -233,7 +299,7 @@ def print_summary(schema):
         columns, fks = parse_table(table_name, table_value)
         parsed[table_name] = {"columns": columns, "fks": fks}
 
-    pk_index = {t: detect_primary_key(t, parsed[t]["columns"]) for t in parsed}
+    pk_index        = {t: detect_primary_key(t, parsed[t]["columns"]) for t in parsed}
     all_table_names = set(parsed.keys())
 
     for table_name, data in parsed.items():
@@ -242,10 +308,20 @@ def print_summary(schema):
                 table_name, data["columns"], all_table_names, pk_index
             )
 
-    total_obj  = sum(len(d["fks"]) for d in parsed.values())
-    total_data = sum(
-        len([c for c in d["columns"] if c != pk_index[t] and c not in d["fks"]])
+    total_obj  = sum(
+        len([c for c, (rt, _) in d["fks"].items()
+             if not is_self_referential(c, rt, t)])
         for t, d in parsed.items()
+    )
+    total_data = sum(
+        len([c for c in d["columns"]
+             if c != pk_index[t] and c not in d["fks"]])
+        for t, d in parsed.items()
+    )
+    total_etl_removed = sum(
+        len([c for c in schema[t].get("columns", schema[t]).keys()
+             if is_etl_column(c)])
+        for t in schema
     )
 
     print("\n  Schema Analysis")
@@ -255,14 +331,18 @@ def print_summary(schema):
         fks = data["fks"]
         print(f"\n  Class : {to_class_name(table_name)}  (PK: {pk})")
         for col, (ref_table, ref_col) in fks.items():
-            print(f"    ObjectProperty : has{to_class_name(ref_table)}"
-                  f"  [{col} -> {ref_table}.{ref_col}]")
+            if is_self_referential(col, ref_table, table_name):
+                print(f"    [SUPPRESSED self-referential] ObjectProperty: has{to_class_name(ref_table)}")
+            else:
+                print(f"    ObjectProperty : has{to_class_name(ref_table)}"
+                      f"  [{col} -> {ref_table}.{ref_col}]")
         n_data = len([c for c in data["columns"] if c != pk and c not in fks])
         print(f"    DataProperties : {n_data}")
 
-    print(f"\n  Tables            : {len(parsed)}")
-    print(f"  Object properties : {total_obj}")
-    print(f"  Data properties   : {total_data}")
+    print(f"\n  Tables                  : {len(parsed)}")
+    print(f"  Object properties       : {total_obj}")
+    print(f"  Data properties         : {total_data}")
+    print(f"  ETL columns removed     : {total_etl_removed}")
     print()
 
 # =========================================================
@@ -287,9 +367,9 @@ def main():
     owl_text = generate_manchester(schema, ONTOLOGY_IRI)
 
     output_path = Path(OUTPUT_FILE)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     with open(output_path, "w", encoding="utf-8") as f:
         f.write(owl_text)
-
     print(f"  Ontology written to: {output_path.resolve()}\n")
 
 

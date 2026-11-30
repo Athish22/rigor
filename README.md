@@ -1,56 +1,326 @@
-# RIGOR FRAMEWORK
+<p align="center">
+  <img src="rigor_log_fancyy.png" alt="RIGOR logo" height="300">
+</p>
 
+# RIGOR: Retrieval-Augmented Iterative Generation of Ontologies with Refinement
 
-This repository presents a structured pipeline for mapping clinical SQL schemas to domain ontologies using LLMs using RAG in a iterative manner. The pipeline consists of several core modules and evaluation strategies.
+An end-to-end framework for automatically generating semantically rich OWL 2 ontologies from relational database schemas. RIGOR combines deterministic direct mapping with LLM-driven semantic enrichment, RAG-based context retrieval, and a Judge-LLM validation loop to produce ontologies that go beyond simple schema translation.
+
+![RIGOR Pipeline](figures/LLMOntoRAG_2.png) 
+
+▶ [Watch the animated data flow (MP4)](figures/rigor_architecture_dataflow.mp4)
 
 ---
 
-## 1. Baseline
+## Overview
 
-The **baseline** method involves direct RDF triple generation from SQL table schemas without leveraging any external documentation or iterative refinement. This serves as a control to assess the impact of incorporating additional context and reasoning steps in later stages.
+Translating relational databases into ontologies is a well-studied problem, but existing approaches either produce shallow structural mirrors of the schema (direct mapping) or rely on unconstrained LLMs that hallucinate concepts. RIGOR bridges this gap through a multi-stage pipeline:
 
-## Example Usage
+1. **Deterministic Direct Mapping** generates a faithful OWL backbone from the SQL schema, guaranteeing full structural coverage.
+2. **FK-Guided Iterative Enrichment** processes tables in foreign-key dependency order. For each table, a Gen-LLM produces semantic enrichment deltas (labels, comments, subclass axioms, restrictions, provenance links) grounded in three RAG sources: the growing core ontology, domain documents, and external reference ontologies.
+3. **Judge-LLM Validation** reviews each delta for consistency with the schema and the direct mapping before it is merged, rejecting or correcting hallucinated constructs.
 
-```bash
-python baseline.py 
+
+The repository also includes baseline and ablation scripts for reproducible evaluation, a competency-question generator, a full evaluation suite, and a knowledge-graph population module.
+
+---
+
+## Repository Structure
+
+```
+RIGOR_Framework/
+│
+├── app.py                      # Core RIGOR pipeline (iterative enrichment + Judge-LLM)
+├── mapping.py                  # Deterministic direct mapping (SQL schema → OWL Manchester Syntax)
+├── baseline.py                 # Baseline: schema-only LLM generation (no RAG, no Judge)
+├── non-iterative.py            # Ablation: single-pass LLM with RAG but no iteration/Judge
+├── cqs.py                      # Competency question generator (per-table CQs via LLM)
+├── eval.py                     # Multi-dimensional evaluation suite (CQ scoring, structural, coverage)
+├── ontology_checker.py         # HermiT consistency + OOPS! pitfall checker
+├── sql_to_kg.py                # Knowledge graph population from SQL data dumps / CSVs
+├── run_all.py                  # Batch runner: all LLMs × (real_world, eicu_crd) schemas
+├── run_ablation.py             # Generates the ablation variants
+├── ablation_evaluation.py      # Evaluates the ablation variants
+│
+├── run_text.py                 # Text mode entry point (see "Text Mode")
+├── text_extraction.py          # Text mode: extraction, grounding, merging
+├── text_app.py                 # Text mode: ontology construction
+├── text_to_kg.py               # Text mode: knowledge graph construction
+├── usage.py, prices.json       # Token / cost / time tracking
+├── examples/library.txt        # Small input for text mode
+├── make_architecture_video.py  # Renders the data-flow animation in figures/ (needs ffmpeg)
+├── sdm_walkthrough/            # NVIDIA SDM walkthrough on Chinook (own README and environment)
+│
+├── sql_schema/                 # Database schema JSON files
+│   ├── schema_chinook.json
+│   ├── schema_rd.json
+│   └── schema_icu.json
+│
+├── documents/          # Domain documents for RAG retrieval 
+├── external_ontologies/# Reference ontologies for RAG retrieval 
+│
+├── output/
+│   ├── ablation/             # Ablation ontologies (Chinook, Claude)
+│   └── generated_ontologies/ # Generated ontologies by Direct Mapping (3 ontologies, one per database), Baseline (9 ontologies, 3 databases X 3 LLMs), Non-iterative (9 ontologies, 3 databases X 3 LLMs), RIGOR (9 ontologies, 3 databases X 3 LLMs), Total 30 ontologies   
+│
+├── expert_survey/              # Expert evaluation survey
+├── cqs/                        # Generated competency questions (created by cqs.py)
+└── jars/                       # Place HermiT.jar here (not included)
 ```
 
-## 2. Non-Iterative Approach
+---
 
-The **non-iterative pipeline** enhances the baseline by using table-level documentation and domain ontologies as context for a single-shot RDF triple generation. It uses an embedding model (e.g., `all-MiniLM-L6-V2`) to retrieve relevant documentation, which is then passed with the schema and ontology to an LLM (e.g., LLaMA-3.1-8B-Instruct) for triple generation.
-## Example Usage
+## Setup
+
+### Prerequisites
+
+- Python 3.10+
+- Java (on PATH) — required only for `ontology_checker.py` (HermiT reasoner)
+- An [OpenRouter](https://openrouter.ai/) API key (SQL mode) or a Nebius Token Factory API key (text mode)
+
+### Installation
 
 ```bash
-python non-iterative.py 
+git clone https://github.com/<your-org>/RIGOR_Framework.git
+cd RIGOR_Framework
+
+python -m venv .venv
+source .venv/bin/activate        # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
 ```
 
-## 4. RIGOR Framework
+**Key dependencies:**
 
-**RIGOR (Reasoning-based Iterative Generation for Ontological Representation)** is an extension of the non-iterative pipeline. It introduces an iterative loop and predefined patterns guide the refinement of RDF outputs until satisfactory alignment is achieved.
+```
+rdflib
+sentence-transformers
+numpy
+openai
+requests
+chardet
+faiss-cpu
+matplotlib
+seaborn
+pandas
+psutil
+python-docx
+PyPDF2
+thefuzz
+Pillow
+```
+
+### Environment Variables
 
 ```bash
-python app.py 
+export OPENROUTER_API_KEY="your_key_here"    # SQL mode
+export NEBIUS_API_KEY="your_key_here"        # text mode
 ```
 
-## 3. Competency Questions (CQs) Generation
+### Configuration
 
-This module automatically generates **Competency Questions (CQs)** for each SQL table based on its structure and semantic context. These questions help validate the alignment between the generated ontology and the intended schema semantics, and serve as a bridge for expert review or formal evaluation.
+The SQL-mode scripts use a `BASE_PATH` (or `BASE`) variable at the top of the file. It defaults to the repository root (the folder containing the script); change it only if your layout differs.
+
+Retrieval uses everything in `documents/` and `external_ontologies/`. To restrict a run to one domain, point `DOCS_PATH` / `ONTOLOGY_PATH` at a subset. `eval.py`, `ontology_checker.py`, `ablation_evaluation.py` and `sql_to_kg.py` read ontologies from the run-output paths listed at the top of each file, not from `output/generated_ontologies/`, so adjust those lists to evaluate the ontologies shipped here.
+
+---
+
+## Usage
+
+### 1. Generate the Direct Mapping
+
+Produces a deterministic OWL ontology from the schema alone (no LLM calls), following the direct mapping approach of [Sequeda et al. (2012)](#references):
+
 ```bash
-python cqs.py 
+python mapping.py
 ```
 
-## 5. LLM-As-Judge
+Edit `INPUT_JSON` and `OUTPUT_FILE` at the top of `mapping.py` to point at your schema.
 
-The **LLM-As-Judge** module uses a separate LLM (distinct from the generator) to evaluate the quality of generated RDF triples.
-This enables a low-cost, scalable alternative to human evaluation.
+### 2. Run the Full RIGOR Pipeline
+
+Runs iterative RAG-augmented enrichment with Gen-LLM + Judge-LLM:
+
 ```bash
-python eval.py 
+python app.py
 ```
 
-## 6. Semantic Evaluation
+Or for all LLM × schema combinations:
 
-The **Semantic Evaluation** of the ontology refers to the semantic covergae of the ontology classes to 
-the columns of the table schema.
 ```bash
-python semantic_evaluation.py 
+python run_all.py
 ```
+
+**What happens during a run:**
+1. Schema is loaded and parsed from JSON
+2. Local embedding model (`all-MiniLM-L6-v2`) is initialized
+3. FAISS indices are built for domain documents and external ontologies
+4. Seed core ontology is loaded (if provided)
+5. Tables are traversed in FK-dependency order
+6. For each table: direct mapping is merged → RAG context is retrieved → Gen-LLM produces a delta → Judge-LLM validates → deterministic post-validation → merge into growing core
+7. Final ontology is validated and serialized as OWL/XML
+
+### 3. Run Baselines
+
+**Schema-only baseline** — LLM generates ontology fragments from schema alone, with no RAG, no documents, and no Judge, following the approach of [Mateiu and Groza (2023)](#references):
+
+```bash
+python baseline.py
+```
+
+**Non-iterative baseline** (single-pass with RAG, no iteration, no Judge):
+
+```bash
+python non-iterative.py
+```
+
+
+### 4. Generate Competency Questions
+
+Generates 5 CQs per table using an LLM, saved in the format expected by `eval.py`:
+
+```bash
+python cqs.py
+```
+
+### 5. Evaluate Ontologies
+
+Runs multi-dimensional evaluation across all generated ontologies:
+
+```bash
+python eval.py
+```
+
+Evaluation dimensions:
+- **CQ-based quality scoring** — 7 dimensions scored by an LLM-as-a-Judge (GPT-5.4, a different model family from all generators to avoid self-evaluation bias)
+- **Structural analysis** — class/property/axiom counts
+- **Semantic coverage** — how well schema concepts are covered (embedding similarity)
+- **Syntax and logical consistency** — rdflib parse validation
+
+### 6. Consistency and Pitfall Checking
+
+Runs HermiT (logical consistency) and OOPS! (ontology pitfall detection) on all ontologies:
+
+```bash
+python ontology_checker.py
+```
+
+Requires `HermiT.jar` — download from [owlcs/HermiT releases](https://github.com/owlcs/HermiT/releases) and place in `jars/`.
+
+
+
+### 7. Populate a Knowledge Graph with Data Instances
+
+Reads SQL dumps or CSVs and instantiates individuals in the RIGOR-enriched ontologies:
+
+```bash
+python sql_to_kg.py
+```
+
+---
+
+## Text Mode (unstructured text → ontology + knowledge graph)
+
+![Text mode architecture](figures/text_mode_architecture.png)
+
+`run_text.py` builds an ontology and a KG from a `.txt` file (also `.md`, `.docx`, `.pdf`, or a folder of them) using two LLM roles:
+
+1. **Extractor-LLM** (one call per text chunk) pulls out concepts, attributes, relations, is-a links and instances, each with a verbatim evidence quote. Code then drops anything whose quote is not in the text, merges duplicate names, and writes `pseudo_schema.json` (same format as `sql_schema/*.json`, editable by hand).
+2. The deterministic RIGOR mapping turns the pseudo-schema into OWL; the **Judge-LLM** reviews each concept against its evidence and returns approved/corrected fragments (capped retries), followed by deterministic and text-grounding validation.
+3. The KG is built in code from the extracted instances (types, value casting, domain/range checks, entity merging, chunk provenance).
+
+```bash
+export NEBIUS_API_KEY="your_key_here"        # PowerShell: $env:NEBIUS_API_KEY="your_key_here"
+python run_text.py --input examples/library.txt                   # default model: openai/gpt-oss-120b
+python run_text.py --input examples/library.txt --model deepseek-ai/DeepSeek-R1-0528
+python run_text.py --input examples/library.txt --skip-extract        # rerun after editing pseudo_schema.json
+```
+
+Outputs (in `output/text/<input name>/`): `pseudo_schema.json`, `extraction.json`, `enriched_ontology.owl`, `kg.ttl`, `kg_report.json`, and **`usage_report.md` / `.json`**, which give tokens, cost and time per stage and per LLM role. Cost uses `prices.json` (USD per 1M tokens per model id, so verify it against the Nebius pricing page) or `--price-in/--price-out`. Use `--provider openrouter` to use OpenRouter instead. Optional: `--gen-llm` (add a Gen-LLM before the Judge), `--kg-llm` (extra LLM pass for KG instances), `--external-ontologies <folder>` (alignment hints).
+
+---
+
+## LLMs Used
+
+In SQL mode, all LLM calls go through [OpenRouter](https://openrouter.ai/). The three generator LLMs and the LLM-as-a-Judge are:
+
+| Role | Model | OpenRouter ID |
+|------|-------|---------------|
+| Generator | Claude (Anthropic) | `anthropic/claude-opus-4-6` |
+| Generator | Mistral Small 24B | `mistralai/mistral-small-24b-instruct-2501` |
+| Generator | DeepSeek Chat | `deepseek/deepseek-chat` |
+| LLM-as-a-Judge (eval) | GPT-5.4 | `openai/gpt-5.4` |
+
+The LLM-as-a-Judge in `eval.py` is intentionally from a different model family than all three generators to eliminate self-evaluation bias.
+
+---
+
+## Database Schemas
+
+The framework has been evaluated on three database schemas:
+
+| Schema | Domain | Description |
+|--------|--------|-------------|
+| `chinook` | Music | The Chinook sample database (artists, albums, tracks, invoices) |
+| `liver cancer` | Clinical | Liver cancer patient registry |
+| `eicu_crd` | Clinical | eICU Collaborative Research Database |
+
+Schema files are provided as JSON in `sql_schema/`. Each file maps table names to their columns and (optionally) foreign key definitions.
+
+---
+
+## Output Format
+
+All generated ontologies are serialized as **OWL/XML** (`.owl` files) and can be opened in Protégé or any OWL-compatible tool. Key ontology features include:
+
+- OWL 2 classes, datatype properties, and object properties with full domain/range declarations
+- `rdfs:label` and `rdfs:comment` annotations
+- `owl:hasKey` assertions for primary keys
+- Existential (`some`) and universal (`only`) restrictions on object properties
+- PROV-O provenance metadata (`prov:generatedAtTime`, `prov:wasDerivedFrom`)
+- SKOS alignment links to external ontologies (`skos:exactMatch`, `skos:closeMatch`)
+
+---
+
+## References
+
+This work builds on the following prior work:
+
+- **Direct Mapping:** Sequeda, J.F., Arenas, M., Miranker, D.P.: On directly mapping relational databases to RDF and OWL. In: Proceedings of the 21st International Conference on World Wide Web, pp. 649–658 (2012)
+- **LLM-based Ontology Engineering Baseline:** Mateiu, P., Groza, A.: Ontology engineering with large language models. In: 2023 25th International Symposium on Symbolic and Numeric Algorithms for Scientific Computing (SYNASC), pp. 226–229. IEEE (2023)
+
+---
+
+## 📬 Contact
+
+For inquiries, feel free to contact:
+nadeen.fathallah@ki.uni-stuttgart.de
+
+
+
+## 📜 License
+
+The code in this repository is licensed under the [MIT License](LICENSE.txt). Files in `external_ontologies/` and third-party reference documents in `documents/` remain under their original licenses.
+
+## 📋 [Read our paper](https://arxiv.org/pdf/2506.01232?)
+
+## 📄 Citation
+
+If you find this work useful, please consider citing our paper:
+
+```
+@inproceedings{Fathallah2026RIGOR,
+  author    = {Nadeen Fathallah and
+               Mojtaba Nayyeri and
+               Athish A. Yogi and
+               Ratan Bahadur Thapa and
+               Hans-Michael Tautenhahn and
+               Anton Schnurpel and
+               Steffen Staab},
+  title     = {Retrieval-Augmented Generation of Ontologies from Relational Databases},
+  booktitle = {Proceedings of the International Semantic Web Conference (ISWC 2026)},
+  year      = {2026}
+}
+```
+
+
+

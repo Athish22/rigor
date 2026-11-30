@@ -1,0 +1,3 @@
+A public library is a library that is open to everyone in a city. The Riverside Library is a public library in the city of Northfield. It was founded in 1921 and has 45000 books.
+A book is a publication written by at least one author. Every book has a title, a page count and a publication year. "Tides of Glass" is a book written by the author Mara Lind. It was published in 2014 and has 312 pages.
+A member is a person who is registered at a library. Tom Berg is a member of the Riverside Library with member number RL-1047. Tom Berg has borrowed "Tides of Glass".

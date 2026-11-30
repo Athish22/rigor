@@ -1,0 +1,13 @@
+{
+  "title": "Chinook: track length",
+  "description": "Predict a track's length in seconds from its genre, media type, artist, composer and price. File size is withheld because it gives the answer away.",
+  "source": "Chinook sample database (lerocha/chinook-database)",
+  "task": "regression",
+  "target": "Seconds",
+  "display_only": [
+    "TrackId",
+    "Track"
+  ],
+  "n_context": 1500,
+  "n_query": 400
+}

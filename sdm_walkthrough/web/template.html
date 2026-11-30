@@ -1,0 +1,383 @@
+<title>SDM Prediction Explorer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: header + dataset tabs, summary strip, then INPUT (context examples) and OUTPUT (predictions) with a detail pane. */
+:root {
+  --bg: #f4f5f8; --surface: #ffffff; --surface-2: #eef0f5; --ink: #151922; --muted: #5b6474; --line: #dde1e9;
+  --accent: #3a4ed4; --accent-soft: #e6e9fb; --good: #1b7a51; --good-soft: #e1f2ea; --bad: #b5372f; --bad-soft: #f8e4e2;
+  --band: #c98a12;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1117; --surface: #161a22; --surface-2: #1d222c; --ink: #e5e8ee; --muted: #97a0af; --line: #2a303b;
+  --accent: #8e9bff; --accent-soft: #232a4d; --good: #4cc38a; --good-soft: #15302a; --bad: #f2786d; --bad-soft: #3a1f1f;
+  --band: #e0a93a; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1117; --surface: #161a22; --surface-2: #1d222c; --ink: #e5e8ee; --muted: #97a0af; --line: #2a303b;
+  --accent: #8e9bff; --accent-soft: #232a4d; --good: #4cc38a; --good-soft: #15302a; --bad: #f2786d; --bad-soft: #3a1f1f;
+  --band: #e0a93a; color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 24px 48px }
+.wrap { max-width: 1280px; margin: 0 auto; display: grid; gap: 20px }
+h1, h2, h3 { font-family: var(--f-display); margin: 0; text-wrap: balance; letter-spacing: -0.01em }
+h1 { font-size: 1.9rem; font-weight: 700 }
+h2 { font-size: 1.15rem; font-weight: 600 }
+.lede { color: var(--muted); margin: 4px 0 0; max-width: 70ch }
+.meta { font: 12.5px var(--f-data); color: var(--muted) }
+.label { font: 600 11px var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted) }
+.num { font-variant-numeric: tabular-nums }
+
+header { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 12px }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 8px }
+.tab { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+  border-radius: 10px; padding: 9px 14px; cursor: pointer; text-align: left; display: grid; gap: 2px; font: inherit; min-width: 0 }
+.tab:hover { border-color: var(--accent) }
+.tab:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.tab[aria-selected="true"] { border-color: var(--accent); background: var(--accent-soft) }
+.tab b { font: 600 14px var(--f-body) }
+.tab span { font: 12px var(--f-data); color: var(--muted) }
+
+.summary { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 20px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px }
+@media (max-width: 760px) { .summary { grid-template-columns: 1fr } }
+.summary p { margin: 6px 0 0 }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px }
+.chip { font: 12px var(--f-data); padding: 3px 8px; border-radius: 999px; background: var(--surface-2); color: var(--muted) }
+.chip.in { background: var(--surface-2) } .chip.out { background: var(--accent-soft); color: var(--accent) }
+.scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 14px; align-content: start }
+.score .v { font: 600 1.7rem/1.1 var(--f-display); font-variant-numeric: tabular-nums }
+.score .s { font-size: 12.5px; color: var(--muted) }
+
+section.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 0 6px; min-width: 0 }
+.panel-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 0 18px 12px }
+.panel-head p { margin: 2px 0 0; color: var(--muted); font-size: 13.5px }
+.tag { display: inline-block; font: 600 11px var(--f-body); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; margin-right: 8px; vertical-align: 2px }
+.tag.in { background: var(--surface-2); color: var(--muted) } .tag.out { background: var(--accent-soft); color: var(--accent) }
+
+.scroll { overflow-x: auto; border-top: 1px solid var(--line) }
+table { border-collapse: collapse; width: 100%; font-size: 13px }
+th, td { padding: 7px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; vertical-align: middle }
+th { font: 600 12px var(--f-body); color: var(--muted); background: var(--surface); position: sticky; top: 0 }
+td.n, th.n { text-align: right; font-family: var(--f-data); font-variant-numeric: tabular-nums }
+td.t { max-width: 220px; overflow: hidden; text-overflow: ellipsis }
+.grp th { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; padding-block: 5px; border-bottom: 2px solid var(--line) }
+.grp .gin { color: var(--muted) } .grp .gout { color: var(--accent); border-bottom-color: var(--accent) }
+td.target, th.target { background: var(--accent-soft) }
+td.outc { border-left: 2px solid var(--accent) }
+tbody tr.row { cursor: pointer }
+tbody tr.row:hover td { background: var(--surface-2) }
+tbody tr.row.sel td { background: var(--accent-soft) }
+.more { color: var(--muted); font-style: italic }
+
+.pill { display: inline-block; font: 600 12px var(--f-body); padding: 2px 8px; border-radius: 999px }
+.pill.ok { background: var(--good-soft); color: var(--good) } .pill.no { background: var(--bad-soft); color: var(--bad) }
+.conf { display: inline-flex; align-items: center; gap: 6px; font: 12px var(--f-data) }
+.conf i { display: block; width: 64px; height: 6px; border-radius: 3px; background: var(--surface-2); overflow: hidden }
+.conf i b { display: block; height: 100% ; background: var(--accent) }
+.band { position: relative; width: 120px; height: 14px }
+.band .rng { position: absolute; top: 5px; height: 4px; border-radius: 2px; background: var(--band); opacity: .55 }
+.band .med { position: absolute; top: 1px; width: 2px; height: 12px; background: var(--accent) }
+.band .act { position: absolute; top: 3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--ink); background: var(--surface); margin-left: -4px }
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden }
+.seg button { appearance: none; border: 0; background: var(--surface); color: var(--ink); padding: 6px 11px; font: 13px var(--f-body); cursor: pointer }
+.seg button + button { border-left: 1px solid var(--line) }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 600 }
+input[type=search], select { font: 13px var(--f-body); padding: 6px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink) }
+label.chk { display: inline-flex; gap: 6px; align-items: center; font-size: 13px; color: var(--muted) }
+.pager { display: flex; gap: 8px; align-items: center; justify-content: flex-end; padding: 10px 18px; font-size: 13px; color: var(--muted) }
+.pager button { appearance: none; border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 7px; padding: 4px 10px; cursor: pointer; font: inherit }
+.pager button:disabled { opacity: .4; cursor: default }
+
+.out-grid { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; align-items: start }
+@media (max-width: 1000px) { .out-grid { grid-template-columns: 1fr } }
+aside.detail { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; display: grid; gap: 14px; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 12px); min-width: 0 }
+@media (max-width: 1000px) { aside.detail { position: static } }
+.kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 12px; font-size: 13px; max-height: 260px; overflow: auto; padding-right: 4px }
+.kv dt { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.kv dd { margin: 0; font-family: var(--f-data); text-align: right; font-variant-numeric: tabular-nums; max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bars { display: grid; gap: 6px }
+.bar { display: grid; grid-template-columns: minmax(0, 120px) 1fr 46px; gap: 8px; align-items: center; font-size: 12.5px }
+.bar .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.bar .tr { height: 10px; background: var(--surface-2); border-radius: 5px; overflow: hidden }
+.bar .tr b { display: block; height: 100%; background: var(--muted); border-radius: 5px; opacity: .6 }
+.bar.pred .tr b { background: var(--accent); opacity: 1 }
+.bar.truth .nm { font-weight: 600 }
+.bar .pv { font: 12px var(--f-data); text-align: right; font-variant-numeric: tabular-nums }
+.legend { font-size: 12px; color: var(--muted) }
+svg text { fill: var(--muted); font: 11px var(--f-data) }
+.empty { color: var(--muted); font-size: 13.5px; padding: 6px 0 }
+footer { color: var(--muted); font-size: 12.5px; display: grid; gap: 4px }
+code { font-family: var(--f-data); font-size: 12px; background: var(--surface-2); padding: 1px 5px; border-radius: 4px }
+@media (prefers-reduced-motion: no-preference) { .conf i b, .bar .tr b { transition: width .25s ease } }
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <div class="label">NVIDIA structured-data-models</div>
+      <h1>SDM Prediction Explorer</h1>
+      <p class="lede">Pick a dataset. The model sees the labelled example rows, then predicts the target for rows it has never seen. Click any prediction to inspect it.</p>
+    </div>
+    <div class="meta" id="runmeta"></div>
+  </header>
+
+  <nav class="tabs" id="tabs" role="tablist" aria-label="Datasets"></nav>
+
+  <div class="summary" id="summary"></div>
+
+  <section class="panel" aria-labelledby="in-h">
+    <div class="panel-head">
+      <div>
+        <h2 id="in-h"><span class="tag in">Input</span>Labelled examples given to the model</h2>
+        <p id="in-sub"></p>
+      </div>
+    </div>
+    <div class="scroll"><table id="ctx"></table></div>
+  </section>
+
+  <div class="out-grid">
+    <section class="panel" aria-labelledby="out-h">
+      <div class="panel-head">
+        <div>
+          <h2 id="out-h"><span class="tag out">Output</span>Predictions for unseen rows</h2>
+          <p id="out-sub"></p>
+        </div>
+        <div class="toolbar">
+          <div class="seg" id="filter" role="group" aria-label="Filter rows"></div>
+          <select id="sort" aria-label="Sort rows"></select>
+          <input type="search" id="q" placeholder="Search rows" aria-label="Search rows">
+          <label class="chk"><input type="checkbox" id="allcols"> all input columns</label>
+        </div>
+      </div>
+      <div class="scroll"><table id="out"></table></div>
+      <div class="pager" id="pager"></div>
+    </section>
+    <aside class="detail" id="detail" aria-live="polite"></aside>
+  </div>
+
+  <footer>
+    <div id="foot"></div>
+    <div>Predictions were computed locally with SDM and stored in this page. To add a dataset, put <code>name.csv</code> and <code>name.json</code> in <code>sdm_walkthrough/datasets/</code> and run <code>build_web_results.py</code>.</div>
+  </footer>
+</div>
+
+<script>
+const R = /*__RESULTS__*/null;
+const PAGE = 20, MAX_COLS = 5;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmt = v => v === null || v === undefined ? "–" : typeof v === "number"
+  ? (Math.abs(v) >= 1000 ? v.toLocaleString(undefined, {maximumFractionDigits: 0}) : v.toLocaleString(undefined, {maximumSignificantDigits: 4}))
+  : v;
+const pct = v => (v * 100).toFixed(1) + "%";
+const slug = id => id.replace(/_/g, "-");
+
+let ds = null, st = {};
+
+function rowsOf(d) {
+  const q = d.query;
+  return q.rows.map((r, i) => {
+    const o = { i, inputs: r, truth: q.truth[i], pred: q.pred[i] };
+    if (d.task === "classification") {
+      o.probs = q.probs[i];
+      o.conf = Math.max(...o.probs);
+      o.ok = String(o.pred) === String(o.truth);
+    } else {
+      o.lo = q.lo[i]; o.hi = q.hi[i];
+      o.err = o.pred - o.truth;
+      o.inside = o.truth >= o.lo && o.truth <= o.hi;
+    }
+    return o;
+  });
+}
+
+function renderTabs() {
+  $("tabs").innerHTML = R.datasets.map(d => `
+    <button class="tab" role="tab" id="tab-${slug(d.id)}" aria-selected="${d === ds}" data-id="${d.id}">
+      <b>${esc(d.title)}</b>
+      <span>${d.task} · ${d.n_rows.toLocaleString()} rows</span>
+    </button>`).join("");
+  $("tabs").querySelectorAll(".tab").forEach(b => b.onclick = () => { location.hash = slug(b.dataset.id); });
+}
+
+function renderSummary() {
+  const d = ds, m = d.metrics;
+  const scores = d.task === "classification" ? `
+    <div class="score"><div class="label">Accuracy</div><div class="v">${pct(m.accuracy)}</div>
+      <div class="s">${Math.round(m.accuracy * d.n_query)} of ${d.n_query} unseen rows correct</div></div>
+    <div class="score"><div class="label">Baseline</div><div class="v">${pct(m.baseline)}</div>
+      <div class="s">always guessing “${esc(m.baseline_label)}”</div></div>` : `
+    <div class="score"><div class="label">Typical error (MAE)</div><div class="v">${fmt(m.mae)}</div>
+      <div class="s">guessing the average: ${fmt(m.baseline_mae)}</div></div>
+    <div class="score"><div class="label">R²</div><div class="v">${m.r2.toFixed(2)}</div>
+      <div class="s">1.0 = perfect, 0 = no better than average</div></div>
+    <div class="score"><div class="label">80% range hit rate</div><div class="v">${pct(m.coverage80)}</div>
+      <div class="s">actual value inside the predicted range (target 80%)</div></div>`;
+  $("summary").innerHTML = `
+    <div>
+      <div class="label">${d.task} · predict <span style="color:var(--accent)">${esc(d.target)}</span></div>
+      <h2 style="margin-top:4px">${esc(d.title)}</h2>
+      <p>${esc(d.description)}</p>
+      <div class="chips">
+        ${d.features.map(f => `<span class="chip in" title="${esc(d.stypes[f])}">${esc(f)}</span>`).join("")}
+        <span class="chip out">→ ${esc(d.target)}</span>
+      </div>
+      <p class="meta" style="margin-top:10px">Source: ${esc(d.source)}</p>
+    </div>
+    <div class="scores">${scores}</div>`;
+}
+
+function inputCols(d, all) {
+  const feats = all ? d.features : d.features.slice(0, MAX_COLS);
+  return { cols: [...d.display_only, ...feats], hidden: d.features.length - feats.length };
+}
+function cell(v, cls = "") {
+  const isNum = typeof v === "number";
+  return `<td class="${isNum ? "n" : "t"} ${cls}" title="${esc(v)}">${esc(fmt(v))}</td>`;
+}
+
+function renderContext() {
+  const d = ds, c = d.context, all = $("allcols").checked;
+  const { cols, hidden } = inputCols(d, all);
+  const idx = cols.map(k => c.columns.indexOf(k)), ti = c.columns.indexOf(d.target);
+  $("in-sub").textContent = `${d.n_context.toLocaleString()} rows with the answer included. This is all the model learns from: no training happens beforehand. Showing the first ${c.rows.length}.`;
+  $("ctx").innerHTML = `
+    <thead><tr>${cols.map(k => `<th>${esc(k)}</th>`).join("")}${hidden ? `<th class="more">+${hidden} more</th>` : ""}<th class="target">${esc(d.target)} (answer)</th></tr></thead>
+    <tbody>${c.rows.map(r => `<tr>${idx.map(j => cell(r[j])).join("")}${hidden ? "<td></td>" : ""}${cell(r[ti], "target")}</tr>`).join("")}</tbody>`;
+}
+
+function filtered() {
+  const d = ds, term = st.q.trim().toLowerCase();
+  let rows = st.rows.filter(r => {
+    if (st.filter === "ok" && !(r.ok ?? r.inside)) return false;
+    if (st.filter === "no" && (r.ok ?? r.inside)) return false;
+    if (term && !r.inputs.concat([r.truth, r.pred]).some(v => String(v).toLowerCase().includes(term))) return false;
+    return true;
+  });
+  const s = st.sort;
+  const key = { conf_asc: r => r.conf, conf_desc: r => -r.conf, err_desc: r => -Math.abs(r.err), err_asc: r => Math.abs(r.err), row: r => r.i }[s];
+  return rows.slice().sort((a, b) => key(a) - key(b));
+}
+
+function renderToolbar() {
+  const cls = ds.task === "classification";
+  const opts = cls ? [["all", "All"], ["ok", "Correct"], ["no", "Wrong"]] : [["all", "All"], ["ok", "In range"], ["no", "Outside range"]];
+  $("filter").innerHTML = opts.map(([k, l]) => `<button type="button" data-f="${k}" aria-pressed="${st.filter === k}">${l}</button>`).join("");
+  $("filter").querySelectorAll("button").forEach(b => b.onclick = () => { st.filter = b.dataset.f; st.page = 0; renderToolbar(); renderOutput(); });
+  const sorts = cls ? [["row", "Original order"], ["conf_asc", "Least confident first"], ["conf_desc", "Most confident first"]]
+                    : [["row", "Original order"], ["err_desc", "Largest error first"], ["err_asc", "Smallest error first"]];
+  if (!sorts.some(([k]) => k === st.sort)) st.sort = "row";
+  $("sort").innerHTML = sorts.map(([k, l]) => `<option value="${k}" ${k === st.sort ? "selected" : ""}>${l}</option>`).join("");
+}
+
+function outCells(d, r) {
+  if (d.task === "classification") {
+    return `<td class="outc"><b>${esc(r.pred)}</b></td>
+      <td><span class="conf"><i><b style="width:${(r.conf * 100).toFixed(0)}%"></b></i>${pct(r.conf)}</span></td>
+      <td>${esc(r.truth)}</td>
+      <td><span class="pill ${r.ok ? "ok" : "no"}">${r.ok ? "correct" : "wrong"}</span></td>`;
+  }
+  const [a, b] = d.range, w = v => Math.max(0, Math.min(100, (v - a) / (b - a) * 100));
+  return `<td class="outc n"><b>${fmt(r.pred)}</b></td>
+    <td><div class="band" title="80% range ${fmt(r.lo)} to ${fmt(r.hi)}; actual ${fmt(r.truth)}">
+      <div class="rng" style="left:${w(r.lo)}%;width:${Math.max(1, w(r.hi) - w(r.lo))}%"></div>
+      <div class="med" style="left:${w(r.pred)}%"></div><div class="act" style="left:${w(r.truth)}%"></div></div></td>
+    <td class="n">${fmt(r.truth)}</td>
+    <td class="n"><span class="pill ${r.inside ? "ok" : "no"}">${r.err > 0 ? "+" : ""}${fmt(r.err)}</span></td>`;
+}
+
+function renderOutput() {
+  const d = ds, all = $("allcols").checked, cls = d.task === "classification";
+  const { cols, hidden } = inputCols(d, all);
+  const idx = cols.map(k => d.query.columns.indexOf(k));
+  const rows = filtered(), pages = Math.max(1, Math.ceil(rows.length / PAGE));
+  st.page = Math.min(st.page, pages - 1);
+  const shown = rows.slice(st.page * PAGE, st.page * PAGE + PAGE);
+  $("out-sub").textContent = `${d.n_query.toLocaleString()} rows the model never saw with an answer. ${cls ? "Probability is how sure the model is." : "The bar shows the predicted 80% range (amber), the prediction (line) and the actual value (circle)."}`;
+  const outHead = cls ? `<th>Predicted ${esc(d.target)}</th><th>Probability</th><th>Actual</th><th></th>`
+                      : `<th class="n">Predicted</th><th>80% range</th><th class="n">Actual</th><th class="n">Error</th>`;
+  $("out").innerHTML = `
+    <thead>
+      <tr class="grp"><th class="gin" colspan="${cols.length + (hidden ? 1 : 0) + 1}">Input</th><th class="gout" colspan="4">Output</th></tr>
+      <tr><th class="n">#</th>${cols.map(k => `<th>${esc(k)}</th>`).join("")}${hidden ? `<th class="more">+${hidden} more</th>` : ""}${outHead}</tr>
+    </thead>
+    <tbody>${shown.length ? shown.map(r => `<tr class="row ${r.i === st.sel ? "sel" : ""}" data-i="${r.i}" tabindex="0">
+      <td class="n">${r.i + 1}</td>${idx.map(j => cell(r.inputs[j])).join("")}${hidden ? "<td></td>" : ""}${outCells(d, r)}</tr>`).join("")
+      : `<tr><td colspan="${cols.length + 6}" class="empty">No rows match.</td></tr>`}</tbody>`;
+  $("out").querySelectorAll("tr.row").forEach(tr => {
+    const pick = () => { st.sel = +tr.dataset.i; renderOutput(); renderDetail(); };
+    tr.onclick = pick;
+    tr.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } };
+  });
+  $("pager").innerHTML = `<span class="num">${rows.length.toLocaleString()} rows · page ${st.page + 1} of ${pages}</span>
+    <button type="button" id="prev" ${st.page === 0 ? "disabled" : ""}>Previous</button>
+    <button type="button" id="next" ${st.page >= pages - 1 ? "disabled" : ""}>Next</button>`;
+  $("prev").onclick = () => { st.page--; renderOutput(); };
+  $("next").onclick = () => { st.page++; renderOutput(); };
+}
+
+function renderDetail() {
+  const d = ds, r = st.rows[st.sel];
+  if (!r) { $("detail").innerHTML = `<h3>Row detail</h3><p class="empty">Select a prediction to see its full input and output.</p>`; return; }
+  const cols = d.query.columns;
+  const input = `<dl class="kv">${cols.map((k, j) => `<dt title="${esc(k)}">${esc(k)}</dt><dd title="${esc(r.inputs[j])}">${esc(fmt(r.inputs[j]))}</dd>`).join("")}</dl>`;
+  let output;
+  if (d.task === "classification") {
+    const order = d.classes.map((c, k) => [c, r.probs[k]]).sort((a, b) => b[1] - a[1]);
+    output = `<div class="bars">${order.map(([c, p]) => `
+      <div class="bar ${c === r.pred ? "pred" : ""} ${String(c) === String(r.truth) ? "truth" : ""}">
+        <span class="nm" title="${esc(c)}">${esc(c)}${String(c) === String(r.truth) ? " ✓" : ""}</span>
+        <span class="tr"><b style="width:${(p * 100).toFixed(1)}%"></b></span><span class="pv">${pct(p)}</span></div>`).join("")}</div>
+      <div class="legend">Blue bar = predicted class. ✓ marks the actual answer.</div>`;
+  } else {
+    const [a, b] = d.range, W = 300, x = v => 10 + (Math.max(a, Math.min(b, v)) - a) / (b - a) * (W - 20);
+    output = `<svg viewBox="0 0 ${W} 70" width="100%" role="img" aria-label="Predicted range and actual value">
+        <line x1="10" y1="30" x2="${W - 10}" y2="30" stroke="var(--line)" stroke-width="2"/>
+        <rect x="${x(r.lo)}" y="24" width="${Math.max(2, x(r.hi) - x(r.lo))}" height="12" rx="3" fill="var(--band)" opacity=".55"/>
+        <line x1="${x(r.pred)}" y1="16" x2="${x(r.pred)}" y2="44" stroke="var(--accent)" stroke-width="3"/>
+        <circle cx="${x(r.truth)}" cy="30" r="6" fill="var(--surface)" stroke="var(--ink)" stroke-width="2"/>
+        <text x="10" y="62">${esc(fmt(a))}</text><text x="${W - 10}" y="62" text-anchor="end">${esc(fmt(b))}</text>
+      </svg>
+      <dl class="kv" style="max-height:none">
+        <dt>Predicted (median)</dt><dd>${fmt(r.pred)}</dd>
+        <dt>80% range</dt><dd>${fmt(r.lo)} – ${fmt(r.hi)}</dd>
+        <dt>Actual</dt><dd>${fmt(r.truth)}</dd>
+        <dt>Error</dt><dd>${r.err > 0 ? "+" : ""}${fmt(r.err)}</dd>
+      </dl>
+      <div class="legend">Line = prediction, amber = 80% range, circle = actual. Axis spans the dataset's full range.</div>`;
+  }
+  const verdict = d.task === "classification"
+    ? `<span class="pill ${r.ok ? "ok" : "no"}">${r.ok ? "correct" : "wrong"}</span>`
+    : `<span class="pill ${r.inside ? "ok" : "no"}">${r.inside ? "actual inside range" : "actual outside range"}</span>`;
+  $("detail").innerHTML = `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h3>Row ${r.i + 1}</h3>${verdict}</div>
+    <div><div class="label" style="margin-bottom:6px">Input</div>${input}</div>
+    <div><div class="label" style="margin-bottom:6px;color:var(--accent)">Output · ${esc(d.target)}</div>${output}</div>`;
+}
+
+function selectDataset(id) {
+  ds = R.datasets.find(d => slug(d.id) === id) || R.datasets[0];
+  st = { rows: rowsOf(ds), filter: "all", sort: "row", q: "", page: 0, sel: 0 };
+  $("q").value = "";
+  renderTabs(); renderSummary(); renderContext(); renderToolbar(); renderOutput(); renderDetail();
+}
+
+$("q").oninput = e => { st.q = e.target.value; st.page = 0; renderOutput(); };
+$("sort").onchange = e => { st.sort = e.target.value; st.page = 0; renderOutput(); };
+$("allcols").onchange = () => { renderContext(); renderOutput(); };
+window.addEventListener("hashchange", () => selectDataset(location.hash.slice(1)));
+
+$("runmeta").innerHTML = `${esc(R.model)} · SDM ${esc(R.sdm_version)} · ${esc(R.device)}<br>${R.ensemble} ensemble members · computed ${esc(R.generated)}`;
+$("foot").textContent = `Each dataset is split at random (seed ${R.seed}) into labelled examples and unseen rows; ${R.datasets.map(d => `${d.title}: ${d.seconds}s`).join(" · ")} on ${R.device}.`;
+selectDataset(location.hash.slice(1));
+</script>

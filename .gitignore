@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv*/
+venv/
+.ipynb_checkpoints/
+
+# Secrets
+.env
+.env.*
+
+# IDE / OS
+.vscode/
+.idea/
+.claude/
+.DS_Store
+Thumbs.db
+
+# Third-party binaries: download separately (see README)
+jars/*.jar
+sdm_walkthrough/data/*.sqlite
+
+# Private material: clinical data, personal presentation, third-party case text
+*.accdb
+*.mdb
+real_data/
+Presentation_*.pdf
+/case.txt
+
+# Run outputs (only the published ontologies are versioned)
+/output/*
+!/output/generated_ontologies/
+!/output/ablation/
+/evaluation/
+/ablation_chinook/

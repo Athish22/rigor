@@ -1,0 +1,6 @@
+{
+  "_note": "USD per 1M tokens, keyed by the exact model id you pass with --model. Values were taken from third-party listings of Nebius Token Factory prices (2026) - VERIFY against https://nebius.com/prices-ai-studio and add/edit your model here. Models not listed are reported with cost 'unknown' (or use --price-in/--price-out).",
+  "openai/gpt-oss-120b": {"input": 0.15, "output": 0.60},
+  "deepseek-ai/DeepSeek-R1-0528": {"input": 0.80, "output": 2.40},
+  "NousResearch/Hermes-4-405B": {"input": 1.00, "output": 3.00}
+}

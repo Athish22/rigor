@@ -1,2 +1,11 @@
-# Auto detect text files and perform LF normalization
 * text=auto
+*.sh text eol=lf
+*.owl text
+*.ttl text
+*.gif binary
+*.mp4 binary
+*.png binary
+*.pdf binary
+*.docx binary
+*.xlsx binary
+*.sqlite binary

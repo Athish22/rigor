@@ -1,0 +1,13 @@
+{
+  "title": "Chinook: track genre",
+  "description": "Predict each track's genre (RIGOR's Track_hasGenre link) from its length, size, price, media type, artist and composer. Top 9 genres plus Other.",
+  "source": "Chinook sample database (lerocha/chinook-database), joined Track, Album, Artist, MediaType, Genre",
+  "task": "classification",
+  "target": "Genre",
+  "display_only": [
+    "TrackId",
+    "Track"
+  ],
+  "n_context": 1500,
+  "n_query": 400
+}

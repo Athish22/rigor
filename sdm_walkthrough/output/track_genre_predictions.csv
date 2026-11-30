@@ -1,0 +1,601 @@
+TrackId,Artist,MediaType,Genre,pred_A_intrinsic,pred_B_fk_joins,confidence_B
+3099,Van Halen,MPEG audio file,Rock,Rock,Rock,1.0
+1935,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.971
+3234,Battlestar Galactica (Classic),Protected MPEG-4 video file,Other,Other,Other,0.97
+1698,Legião Urbana,MPEG audio file,Latin,Latin,Latin,0.999
+265,Chico Science & Nação Zumbi,MPEG audio file,Latin,Rock,Latin,0.999
+906,Eric Clapton,MPEG audio file,Blues,Rock,Blues,0.997
+1407,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.514
+1600,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.961
+1970,Mötley Crüe,MPEG audio file,Metal,Rock,Metal,0.999
+3475,Amy Winehouse,Protected AAC audio file,Other,Other,Other,0.942
+946,Faith No More,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.993
+1276,Iron Maiden,MPEG audio file,Blues,Rock,Other,0.381
+1635,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2338,Raimundos,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+1583,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2868,Lost,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.895
+655,Toquinho & Vinícius,MPEG audio file,Other,Latin,Other,0.998
+2201,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.962
+391,Antônio Carlos Jobim,MPEG audio file,Latin,Rock,Latin,0.999
+3485,Adrian Leaper & Doreen de Feis,Protected AAC audio file,Classical,Rock,Classical,0.76
+2193,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.828
+2716,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+1485,Jimi Hendrix,MPEG audio file,Rock,Rock,Rock,1.0
+3295,Scorpions,Protected AAC audio file,Rock,Rock,Rock,0.998
+3373,Temple of the Dog,Protected AAC audio file,Other,Rock,Other,0.997
+2482,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,1.0
+1655,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2678,The Rolling Stones,MPEG audio file,Rock,Rock,Rock,1.0
+1308,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.652
+3494,Göteborgs Symfoniker & Neeme Järvi,Protected AAC audio file,Classical,Rock,Classical,0.767
+3138,Lenny Kravitz,MPEG audio file,Metal,Rock,Metal,0.64
+3342,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.611
+539,Os Mutantes,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,0.963
+1956,Motörhead,MPEG audio file,Metal,Rock,Metal,0.955
+2309,R.E.M.,MPEG audio file,Rock,Rock,Rock,0.519
+2396,Red Hot Chili Peppers,MPEG audio file,Rock,Rock,Rock,0.996
+2503,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+1933,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.971
+1424,James Brown,MPEG audio file,Other,Rock,Other,0.932
+3466,Amy Winehouse,Protected AAC audio file,Other,Rock,Other,0.997
+3086,Van Halen,MPEG audio file,Rock,Rock,Rock,1.0
+1735,Lulu Santos,MPEG audio file,Latin,Rock,Latin,0.999
+1482,Jimi Hendrix,MPEG audio file,Rock,Rock,Rock,1.0
+1546,Judas Priest,MPEG audio file,Metal,Rock,Metal,0.999
+1238,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.519
+194,Buddy Guy,MPEG audio file,Blues,Rock,Blues,0.898
+2540,Stevie Ray Vaughan & Double Trouble,MPEG audio file,Blues,Rock,Blues,0.897
+2077,Os Paralamas Do Sucesso,MPEG audio file,Latin,Latin,Latin,0.999
+3409,Yo-Yo Ma,Protected AAC audio file,Classical,Other,Classical,0.935
+667,Various Artists,MPEG audio file,Latin,Rock,Latin,0.895
+2728,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+2372,Red Hot Chili Peppers,MPEG audio file,Alternative & Punk,Rock,Rock,0.563
+552,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.987
+2182,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.938
+51,Alice In Chains,MPEG audio file,Rock,Rock,Rock,0.999
+964,Faith No More,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.997
+3404,"Richard Marlow & The Choir of Trinity College, Cambridge",Protected AAC audio file,Classical,Rock,Classical,0.762
+1062,Funk Como Le Gusta,MPEG audio file,Latin,Latin,Latin,0.998
+1606,Led Zeppelin,MPEG audio file,Rock,Latin,Rock,0.963
+589,Ed Motta,MPEG audio file,Latin,Latin,Latin,0.999
+450,Kiss,MPEG audio file,Rock,Rock,Rock,0.965
+3225,Dread Zeppelin,Protected AAC audio file,Rock,Rock,Classical,0.767
+1868,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+1364,Iron Maiden,MPEG audio file,Metal,Other,Rock,0.386
+36,Aerosmith,MPEG audio file,Rock,Rock,Rock,0.851
+1336,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.985
+2710,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+11,AC/DC,MPEG audio file,Rock,Rock,Rock,0.999
+582,Santana,MPEG audio file,Rock,Rock,Rock,0.993
+792,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1199,Incognito,MPEG audio file,Jazz,Rock,Jazz,0.974
+961,Faith No More,MPEG audio file,Rock,Rock,Rock,0.999
+2257,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+1462,Jamiroquai,MPEG audio file,Other,Latin,Other,0.668
+1602,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.961
+1055,Frank Sinatra,MPEG audio file,Other,Rock,Other,0.966
+3078,Van Halen,MPEG audio file,Rock,Rock,Rock,0.999
+395,Antônio Carlos Jobim,MPEG audio file,Latin,Rock,Latin,0.998
+314,Cláudio Zoli,MPEG audio file,Latin,Latin,Latin,1.0
+1502,Joe Satriani,Protected AAC audio file,Rock,Rock,Rock,0.996
+593,Ed Motta,MPEG audio file,Latin,Rock,Latin,0.999
+1596,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.976
+1563,Kiss,MPEG audio file,Rock,Rock,Rock,1.0
+2473,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.998
+519,Chico Buarque,MPEG audio file,Latin,Rock,Latin,0.999
+491,David Coverdale,MPEG audio file,Rock,Latin,Rock,0.999
+2741,The Who,MPEG audio file,Rock,Latin,Rock,0.999
+2656,The Police,MPEG audio file,Rock,Rock,Rock,1.0
+1136,Green Day,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.957
+2003,Nirvana,MPEG audio file,Rock,Rock,Rock,0.999
+328,Various Artists,MPEG audio file,Other,Other,Other,0.612
+3447,"Chor der Wiener Staatsoper, Herbert Von Karajan & Wiener Philharmoniker",Protected AAC audio file,Classical,Other,Classical,0.764
+1341,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.968
+1557,Judas Priest,MPEG audio file,Metal,Rock,Metal,0.999
+2152,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.813
+3124,Vinícius De Moraes,MPEG audio file,Latin,Rock,Latin,0.999
+29,Aerosmith,MPEG audio file,Rock,Rock,Rock,0.852
+207,Caetano Veloso,MPEG audio file,Latin,Rock,Latin,0.96
+3212,The Office,Protected MPEG-4 video file,Other,TV Shows,TV Shows,0.574
+2057,Os Paralamas Do Sucesso,MPEG audio file,Latin,Rock,Latin,0.987
+953,Faith No More,MPEG audio file,Rock,Latin,Rock,0.999
+2711,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+1741,Lulu Santos,MPEG audio file,Latin,Latin,Latin,0.999
+3210,The Office,Protected MPEG-4 video file,Other,TV Shows,TV Shows,0.738
+2654,The Police,MPEG audio file,Rock,Rock,Rock,1.0
+1261,Iron Maiden,MPEG audio file,Rock,Other,Rock,0.556
+3309,House Of Pain,MPEG audio file,Other,Other,Other,0.998
+397,Antônio Carlos Jobim,MPEG audio file,Latin,Latin,Latin,0.999
+2638,The Cult,MPEG audio file,Rock,Rock,Rock,1.0
+1814,Metallica,MPEG audio file,Metal,Rock,Metal,0.956
+3336,Cake,Purchased AAC audio file,Other,Classical,Classical,0.785
+1437,Jamiroquai,MPEG audio file,Rock,Latin,Other,0.664
+2977,U2,MPEG audio file,Rock,Latin,Rock,0.999
+1112,Eric Clapton,MPEG audio file,Latin,Rock,Latin,0.996
+1612,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+400,Antônio Carlos Jobim,MPEG audio file,Latin,Latin,Latin,0.999
+2122,Page & Plant,MPEG audio file,Rock,Rock,Rock,1.0
+3006,U2,MPEG audio file,Rock,Rock,Rock,1.0
+1520,Jota Quest,MPEG audio file,Latin,Latin,Latin,0.999
+827,Def Leppard,MPEG audio file,Rock,Rock,Rock,1.0
+235,Chico Buarque,MPEG audio file,Latin,Latin,Latin,0.999
+1594,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+629,Gene Krupa,MPEG audio file,Jazz,Rock,Jazz,0.999
+1975,Mötley Crüe,MPEG audio file,Metal,Rock,Metal,0.94
+297,Cidade Negra,MPEG audio file,Other,Latin,Other,0.961
+3146,Zeca Pagodinho,MPEG audio file,Latin,Latin,Latin,0.892
+2189,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.822
+3384,Chris Cornell,Protected AAC audio file,Other,Other,Other,0.999
+1756,Marisa Monte,MPEG audio file,Latin,Latin,Latin,0.996
+2822,Battlestar Galactica,Protected MPEG-4 video file,TV Shows,TV Shows,Other,0.725
+767,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1029,Foo Fighters,MPEG audio file,Rock,Rock,Rock,0.999
+448,Kiss,MPEG audio file,Rock,Rock,Rock,0.999
+2496,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+352,Frank Zappa & Captain Beefheart,MPEG audio file,Rock,Rock,Rock,1.0
+933,Faith No More,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.889
+3242,Battlestar Galactica (Classic),Protected MPEG-4 video file,Other,Other,Other,0.97
+2762,Tim Maia,MPEG audio file,Latin,Rock,Latin,0.988
+1164,Guns N' Roses,Protected AAC audio file,Rock,Rock,Rock,0.999
+3410,Scholars Baroque Ensemble,Protected AAC audio file,Classical,Rock,Classical,0.875
+422,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+3457,Amy Winehouse,Protected AAC audio file,Other,Other,Other,0.998
+1504,Joe Satriani,Protected AAC audio file,Rock,Classical,Rock,0.977
+2125,Passengers,MPEG audio file,Other,Rock,Other,0.999
+3492,The King's Singers,Protected AAC audio file,Classical,Classical,Classical,0.764
+924,Faith No More,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.829
+2159,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.631
+2820,Battlestar Galactica,Protected MPEG-4 video file,TV Shows,Drama,Other,0.73
+298,Cidade Negra,MPEG audio file,Other,Rock,Other,0.961
+2300,R.E.M.,MPEG audio file,Rock,Rock,Rock,0.634
+2601,The Clash,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,0.998
+179,Body Count,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.996
+1232,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.985
+182,Body Count,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,0.995
+803,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+318,Cláudio Zoli,MPEG audio file,Latin,Rock,Latin,0.999
+3087,Van Halen,MPEG audio file,Rock,Rock,Rock,1.0
+2456,Skank,MPEG audio file,Rock,Rock,Rock,1.0
+716,Cássia Eller,MPEG audio file,Latin,Rock,Latin,0.999
+1526,Jota Quest,MPEG audio file,Latin,Latin,Latin,0.975
+407,Antônio Carlos Jobim,MPEG audio file,Latin,Latin,Latin,0.999
+2767,Tim Maia,MPEG audio file,Latin,Rock,Latin,1.0
+1895,Metallica,MPEG audio file,Metal,Rock,Metal,1.0
+839,Def Leppard,MPEG audio file,Rock,Rock,Rock,1.0
+423,Queen,MPEG audio file,Rock,Rock,Rock,0.95
+1870,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+2831,Battlestar Galactica,Protected MPEG-4 video file,Other,Drama,Other,0.738
+107,Audioslave,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.994
+3406,"Anne-Sophie Mutter, Herbert Von Karajan & Wiener Philharmoniker",Protected AAC audio file,Classical,Classical,Classical,0.766
+217,Caetano Veloso,MPEG audio file,Latin,Latin,Latin,0.956
+2509,Soundgarden,MPEG audio file,Rock,Rock,Rock,0.998
+753,Deep Purple,MPEG audio file,Rock,Rock,Rock,0.966
+168,Body Count,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.993
+2479,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+490,David Coverdale,MPEG audio file,Rock,Rock,Rock,0.999
+3273,U2,Protected AAC audio file,Other,Other,Other,0.999
+2469,Skank,MPEG audio file,Rock,Latin,Rock,1.0
+2714,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+3367,Temple of the Dog,Protected AAC audio file,Other,Rock,Other,0.998
+1314,Iron Maiden,MPEG audio file,Rock,Metal,Rock,0.612
+2504,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Jazz,Alternative & Punk,0.999
+3294,Scorpions,Protected AAC audio file,Rock,Rock,Rock,0.998
+597,Miles Davis,MPEG audio file,Jazz,Rock,Jazz,0.999
+3033,U2,MPEG audio file,Rock,Latin,Rock,0.943
+801,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1253,Iron Maiden,MPEG audio file,Other,Rock,Rock,0.407
+3097,Van Halen,MPEG audio file,Rock,Rock,Rock,0.999
+2552,Stone Temple Pilots,MPEG audio file,Rock,Rock,Rock,0.914
+2166,Pearl Jam,MPEG audio file,Alternative & Punk,Rock,Rock,0.672
+1119,Eric Clapton,MPEG audio file,Latin,Latin,Latin,0.998
+1684,Legião Urbana,MPEG audio file,Latin,Latin,Latin,0.999
+1872,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+41,Alanis Morissette,MPEG audio file,Rock,Rock,Rock,0.999
+1898,Metallica,MPEG audio file,Metal,Rock,Metal,0.947
+2843,Heroes,Protected MPEG-4 video file,Drama,Drama,Drama,0.624
+276,Chico Science & Nação Zumbi,MPEG audio file,Latin,Rock,Latin,0.998
+3062,Van Halen,MPEG audio file,Rock,Rock,Rock,0.999
+1227,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.982
+3454,Berliner Philharmoniker & Herbert Von Karajan,Protected AAC audio file,Classical,Rock,Classical,0.907
+1537,João Suplicy,MPEG audio file,Other,Latin,Other,1.0
+310,Cidade Negra,MPEG audio file,Other,Latin,Other,0.963
+3163,Zeca Pagodinho,MPEG audio file,Latin,Latin,Latin,0.922
+834,Def Leppard,MPEG audio file,Rock,Rock,Rock,1.0
+1921,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.999
+2058,Os Paralamas Do Sucesso,MPEG audio file,Latin,Latin,Latin,0.999
+2432,Santana,MPEG audio file,Rock,Rock,Rock,0.999
+2590,The Black Crowes,MPEG audio file,Blues,Rock,Blues,0.999
+1807,Metallica,MPEG audio file,Metal,Rock,Metal,1.0
+1703,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.969
+1149,Guns N' Roses,Protected AAC audio file,Rock,Classical,Rock,0.999
+192,Bruce Dickinson,MPEG audio file,Metal,Rock,Metal,0.998
+143,Black Label Society,MPEG audio file,Metal,Rock,Metal,0.999
+3420,London Symphony Orchestra & Sir Charles Mackerras,Protected AAC audio file,Classical,Rock,Classical,0.767
+2106,Ozzy Osbourne,MPEG audio file,Metal,Rock,Metal,0.998
+3250,Aquaman,Protected MPEG-4 video file,TV Shows,TV Shows,Classical,0.646
+671,Various Artists,MPEG audio file,Latin,Rock,Latin,0.818
+2908,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.587
+2091,Os Paralamas Do Sucesso,MPEG audio file,Latin,Rock,Latin,0.997
+2017,O Terço,MPEG audio file,Rock,Rock,Rock,1.0
+1470,JET,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.943
+658,Toquinho & Vinícius,MPEG audio file,Other,Rock,Other,0.998
+1838,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+2437,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.404
+2266,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+234,Chico Buarque,MPEG audio file,Latin,Other,Latin,0.999
+2537,Stevie Ray Vaughan & Double Trouble,MPEG audio file,Blues,Rock,Blues,0.99
+2361,Red Hot Chili Peppers,MPEG audio file,Alternative & Punk,Latin,Rock,0.588
+3451,"Sir Georg Solti, Sumi Jo & Wiener Philharmoniker",Protected AAC audio file,Other,Other,Classical,0.901
+2441,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.847
+3425,Leonard Bernstein & New York Philharmonic,Protected AAC audio file,Classical,Classical,Classical,0.759
+2155,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.65
+845,Dennis Chambers,MPEG audio file,Jazz,Rock,Jazz,0.952
+3477,Amy Winehouse,Protected AAC audio file,Other,Classical,Other,0.966
+1899,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+2907,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.657
+1212,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.986
+2111,Ozzy Osbourne,MPEG audio file,Metal,Rock,Metal,0.999
+1239,Iron Maiden,MPEG audio file,Rock,Other,Rock,0.439
+2539,Stevie Ray Vaughan & Double Trouble,MPEG audio file,Blues,Rock,Blues,0.905
+1747,Marillion,MPEG audio file,Rock,Rock,Rock,0.998
+181,Body Count,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.996
+1011,Foo Fighters,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+1801,Metallica,MPEG audio file,Metal,Rock,Metal,1.0
+2292,R.E.M.,MPEG audio file,Alternative & Punk,Rock,Rock,0.526
+1725,Lulu Santos,MPEG audio file,Latin,Rock,Latin,0.999
+1219,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.954
+1318,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.687
+2965,U2,MPEG audio file,Rock,Rock,Rock,0.999
+3219,The Office,Protected MPEG-4 video file,Other,TV Shows,TV Shows,0.739
+2084,Os Paralamas Do Sucesso,MPEG audio file,Latin,Latin,Latin,0.999
+1366,Iron Maiden,MPEG audio file,Rock,Other,Rock,0.55
+259,Chico Science & Nação Zumbi,MPEG audio file,Latin,Latin,Latin,0.999
+3170,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.62
+1481,Jimi Hendrix,MPEG audio file,Rock,Rock,Rock,1.0
+2888,Lost,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.895
+2009,Nirvana,MPEG audio file,Rock,Rock,Rock,1.0
+131,Black Label Society,MPEG audio file,Metal,Rock,Metal,0.999
+3179,The Office,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.757
+3378,Chris Cornell,Protected AAC audio file,Other,Other,Other,0.999
+228,Chico Buarque,MPEG audio file,Latin,Latin,Latin,0.999
+2290,R.E.M.,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.523
+3018,U2,MPEG audio file,Rock,Rock,Rock,1.0
+2729,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,1.0
+2374,Red Hot Chili Peppers,MPEG audio file,Alternative & Punk,Rock,Rock,0.873
+2268,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+1954,Motörhead,MPEG audio file,Metal,Rock,Metal,1.0
+2985,U2,MPEG audio file,Rock,Rock,Rock,0.999
+321,Cláudio Zoli,MPEG audio file,Latin,Latin,Latin,1.0
+790,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+755,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1746,Marillion,MPEG audio file,Rock,Rock,Rock,0.998
+2190,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.958
+2416,Rush,MPEG audio file,Rock,Rock,Rock,0.998
+1145,Green Day,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+493,David Coverdale,MPEG audio file,Rock,Rock,Rock,1.0
+1925,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.969
+881,Elis Regina,MPEG audio file,Latin,Rock,Latin,0.999
+2667,The Rolling Stones,MPEG audio file,Rock,Rock,Rock,1.0
+682,Creedence Clearwater Revival,MPEG audio file,Rock,Latin,Rock,1.0
+2538,Stevie Ray Vaughan & Double Trouble,MPEG audio file,Blues,Rock,Blues,0.918
+3471,Amy Winehouse,Protected AAC audio file,Other,Other,Other,0.948
+1648,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2751,Tim Maia,MPEG audio file,Latin,Rock,Latin,0.982
+2588,The Black Crowes,MPEG audio file,Blues,Rock,Blues,0.999
+1783,Marvin Gaye,MPEG audio file,Other,Rock,Other,0.999
+2847,Heroes,Protected MPEG-4 video file,Drama,Drama,Drama,0.657
+1487,Jimi Hendrix,MPEG audio file,Rock,Rock,Rock,0.998
+171,Body Count,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.997
+1665,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+1939,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.983
+3092,Van Halen,MPEG audio file,Rock,Latin,Rock,0.998
+3260,U2,Protected AAC audio file,Other,Other,Other,0.999
+3133,Lenny Kravitz,MPEG audio file,Metal,Rock,Rock,0.407
+2209,Pearl Jam,MPEG audio file,Rock,Latin,Rock,0.909
+1593,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.961
+335,Various Artists,MPEG audio file,Other,Latin,Other,0.584
+2139,Paul D'Ianno,MPEG audio file,Rock,Rock,Rock,0.999
+3244,Battlestar Galactica (Classic),Protected MPEG-4 video file,Other,Other,Other,0.97
+79,Apocalyptica,MPEG audio file,Metal,Rock,Metal,0.999
+348,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+1919,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.969
+1787,Marvin Gaye,MPEG audio file,Other,Rock,Other,0.999
+2500,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+3413,"Berliner Philharmoniker, Claudio Abbado & Sabine Meyer",Protected AAC audio file,Classical,Rock,Classical,0.906
+889,Elis Regina,MPEG audio file,Latin,Rock,Latin,0.999
+1922,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.999
+3415,Orchestre Révolutionnaire et Romantique & John Eliot Gardiner,Protected AAC audio file,Classical,Rock,Classical,0.919
+169,Body Count,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.996
+3388,Chris Cornell,Protected AAC audio file,Other,Other,Other,0.999
+2763,Tim Maia,MPEG audio file,Latin,Rock,Latin,1.0
+992,Foo Fighters,MPEG audio file,Rock,Rock,Rock,1.0
+1363,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.515
+712,Creedence Clearwater Revival,MPEG audio file,Rock,Rock,Rock,1.0
+1299,Iron Maiden,MPEG audio file,Metal,Rock,Metal,0.367
+2044,Os Paralamas Do Sucesso,MPEG audio file,Latin,Rock,Latin,0.969
+361,Various Artists,MPEG audio file,Other,Latin,Other,0.925
+1369,Iron Maiden,MPEG audio file,Rock,Other,Rock,0.51
+188,Bruce Dickinson,MPEG audio file,Metal,Rock,Metal,0.999
+653,Toquinho & Vinícius,MPEG audio file,Other,Latin,Other,0.998
+2575,The Black Crowes,MPEG audio file,Blues,Rock,Blues,0.998
+2317,R.E.M. Feat. Kate Pearson,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+2850,Heroes,Protected MPEG-4 video file,Drama,Drama,Drama,0.646
+2914,Lost,Protected MPEG-4 video file,TV Shows,Drama,Drama,0.613
+3110,Velvet Revolver,MPEG audio file,Rock,Rock,Rock,1.0
+2063,Os Paralamas Do Sucesso,MPEG audio file,Latin,Latin,Latin,1.0
+2709,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+980,Falamansa,MPEG audio file,Latin,Rock,Latin,0.999
+2165,Pearl Jam,MPEG audio file,Alternative & Punk,Rock,Rock,0.829
+989,Foo Fighters,MPEG audio file,Rock,Rock,Rock,1.0
+1702,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.412
+3174,The Office,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.733
+1378,Iron Maiden,MPEG audio file,Metal,Rock,Metal,0.4
+1936,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.999
+583,Ed Motta,MPEG audio file,Latin,Rock,Latin,0.999
+2800,Titãs,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,1.0
+3334,O Rappa,MPEG audio file,Other,Other,Other,0.999
+2506,Soundgarden,MPEG audio file,Rock,Rock,Rock,0.999
+2401,Red Hot Chili Peppers,MPEG audio file,Rock,Latin,Rock,0.997
+1654,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+3496,Michele Campanella,Purchased AAC audio file,Classical,Classical,Classical,0.784
+2891,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.612
+1085,Gilberto Gil,MPEG audio file,Other,Rock,Other,0.592
+1246,Iron Maiden,MPEG audio file,Other,Other,Rock,0.589
+1052,Frank Sinatra,MPEG audio file,Other,Rock,Other,0.968
+944,Faith No More,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.997
+2861,Lost,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.897
+3401,Audioslave,Protected AAC audio file,Other,Other,Other,0.996
+345,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.968
+3232,Battlestar Galactica (Classic),Protected MPEG-4 video file,Other,Other,Other,0.968
+1065,Funk Como Le Gusta,MPEG audio file,Latin,Rock,Latin,0.947
+1595,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.964
+2950,U2,MPEG audio file,Rock,Rock,Rock,1.0
+2609,The Cult,MPEG audio file,Rock,Rock,Rock,1.0
+1619,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2294,R.E.M.,MPEG audio file,Alternative & Punk,Rock,Rock,0.62
+2739,The Who,MPEG audio file,Rock,Rock,Rock,1.0
+2834,Battlestar Galactica,Protected MPEG-4 video file,Other,Drama,Other,0.75
+2635,The Cult,MPEG audio file,Rock,Latin,Rock,1.0
+25,Aerosmith,MPEG audio file,Rock,Rock,Rock,0.82
+513,Gonzaguinha,MPEG audio file,Latin,Rock,Latin,0.999
+1979,Mötley Crüe,MPEG audio file,Metal,Rock,Metal,0.94
+1722,Lulu Santos,MPEG audio file,Latin,Rock,Latin,0.999
+2813,Titãs,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,0.965
+842,Dennis Chambers,MPEG audio file,Jazz,Latin,Jazz,0.936
+3422,"Herbert Von Karajan, Mirella Freni & Wiener Philharmoniker",Protected AAC audio file,Classical,Classical,Classical,0.892
+688,Creedence Clearwater Revival,MPEG audio file,Rock,Rock,Rock,1.0
+211,Caetano Veloso,MPEG audio file,Latin,Rock,Latin,0.993
+2443,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.397
+1871,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+1188,Incognito,MPEG audio file,Jazz,Latin,Jazz,0.999
+2042,Olodum,MPEG audio file,Latin,Rock,Latin,0.999
+2864,Lost,Protected MPEG-4 video file,TV Shows,Drama,Drama,0.584
+1051,Frank Sinatra,MPEG audio file,Other,Latin,Other,0.968
+398,Antônio Carlos Jobim,MPEG audio file,Latin,Rock,Latin,0.998
+1993,Nirvana,MPEG audio file,Rock,Rock,Rock,1.0
+3173,The Office,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.736
+339,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2116,Page & Plant,MPEG audio file,Rock,Rock,Rock,0.999
+451,Kiss,MPEG audio file,Rock,Rock,Rock,1.0
+2228,Lenny Kravitz,MPEG audio file,Other,Rock,Other,0.992
+3229,Battlestar Galactica (Classic),Protected MPEG-4 video file,Other,Other,Other,0.97
+3226,Battlestar Galactica (Classic),Protected MPEG-4 video file,Other,Other,Other,0.97
+2305,R.E.M.,MPEG audio file,Rock,Rock,Rock,0.614
+2560,System Of A Down,MPEG audio file,Metal,Rock,Metal,0.999
+426,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+619,Miles Davis,MPEG audio file,Jazz,Rock,Jazz,0.999
+1917,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.968
+2313,R.E.M. Feat. Kate Pearson,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,0.999
+2587,The Black Crowes,MPEG audio file,Blues,Rock,Blues,0.999
+2844,Heroes,Protected MPEG-4 video file,Drama,Drama,Drama,0.696
+2380,Red Hot Chili Peppers,MPEG audio file,Rock,Rock,Rock,0.61
+1951,Motörhead,MPEG audio file,Metal,Rock,Metal,0.999
+3286,Ozzy Osbourne,Protected AAC audio file,Rock,Rock,Rock,0.998
+2692,The Rolling Stones,MPEG audio file,Rock,Rock,Rock,1.0
+362,Various Artists,MPEG audio file,Other,Latin,Other,0.933
+567,Various Artists,MPEG audio file,Latin,Latin,Other,0.517
+439,Kiss,MPEG audio file,Rock,Rock,Rock,1.0
+1931,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.97
+2121,Page & Plant,MPEG audio file,Rock,Rock,Rock,1.0
+3059,Van Halen,MPEG audio file,Rock,Rock,Rock,0.999
+1267,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.519
+886,Elis Regina,MPEG audio file,Latin,Rock,Latin,0.999
+2961,U2,MPEG audio file,Rock,Rock,Rock,1.0
+2606,The Clash,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+2808,Titãs,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.967
+2777,Tim Maia,MPEG audio file,Latin,Rock,Latin,1.0
+3381,Chris Cornell,Protected AAC audio file,Other,Other,Other,0.999
+600,Miles Davis,MPEG audio file,Jazz,Rock,Jazz,0.999
+1685,Legião Urbana,MPEG audio file,Latin,Latin,Latin,0.999
+1694,Legião Urbana,MPEG audio file,Latin,Rock,Latin,0.999
+3123,Vinícius De Moraes,MPEG audio file,Latin,Latin,Latin,0.999
+189,Bruce Dickinson,MPEG audio file,Metal,Rock,Metal,0.998
+1904,Miles Davis,MPEG audio file,Jazz,Rock,Jazz,0.901
+6,AC/DC,MPEG audio file,Rock,Rock,Rock,0.999
+483,Green Day,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,1.0
+2968,U2,MPEG audio file,Rock,Rock,Rock,0.999
+3222,The Office,Protected MPEG-4 video file,Other,Drama,TV Shows,0.529
+844,Dennis Chambers,MPEG audio file,Jazz,Latin,Jazz,0.936
+2386,Red Hot Chili Peppers,MPEG audio file,Rock,Rock,Rock,0.618
+2932,U2,MPEG audio file,Rock,Rock,Rock,1.0
+786,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+431,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+101,Audioslave,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.994
+1280,Iron Maiden,MPEG audio file,Other,Rock,Other,0.404
+2527,Spyro Gyra,MPEG audio file,Jazz,Latin,Jazz,0.997
+1053,Frank Sinatra,MPEG audio file,Other,Rock,Other,0.971
+273,Chico Science & Nação Zumbi,MPEG audio file,Latin,Latin,Latin,0.999
+1713,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.964
+2477,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+392,Antônio Carlos Jobim,MPEG audio file,Latin,Latin,Latin,0.999
+104,Audioslave,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.994
+2866,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.606
+2760,Tim Maia,MPEG audio file,Latin,Latin,Latin,0.985
+494,David Coverdale,MPEG audio file,Rock,Rock,Rock,1.0
+2474,Smashing Pumpkins,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,1.0
+1923,Milton Nascimento,MPEG audio file,Latin,Latin,Latin,0.999
+486,Green Day,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,1.0
+1597,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.959
+2279,Queen,MPEG audio file,Rock,Latin,Rock,0.999
+187,Bruce Dickinson,MPEG audio file,Metal,Rock,Metal,0.91
+1614,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+136,Black Label Society,MPEG audio file,Metal,Rock,Metal,0.999
+1501,Joe Satriani,Protected AAC audio file,Rock,Classical,Rock,0.978
+769,Deep Purple,MPEG audio file,Rock,Rock,Rock,0.964
+3491,Berliner Philharmoniker & Herbert Von Karajan,Protected AAC audio file,Classical,Rock,Classical,0.767
+2252,Planet Hemp,MPEG audio file,Other,Rock,Other,0.999
+2406,Rush,MPEG audio file,Rock,Rock,Rock,1.0
+654,Toquinho & Vinícius,MPEG audio file,Other,Rock,Other,0.998
+636,Gene Krupa,MPEG audio file,Jazz,Latin,Jazz,0.999
+2520,Soundgarden,MPEG audio file,Rock,Rock,Rock,1.0
+2112,Ozzy Osbourne,MPEG audio file,Metal,Rock,Metal,0.946
+1458,Jamiroquai,MPEG audio file,Other,Latin,Other,0.981
+1297,Iron Maiden,MPEG audio file,Metal,Rock,Metal,0.838
+2140,Paul D'Ianno,MPEG audio file,Rock,Rock,Rock,0.999
+3495,Itzhak Perlman,Protected AAC audio file,Classical,Other,Classical,0.768
+3293,Scorpions,Protected AAC audio file,Rock,Classical,Rock,0.998
+728,Cássia Eller,MPEG audio file,Latin,Rock,Latin,0.999
+3281,Ozzy Osbourne,Protected AAC audio file,Rock,Other,Rock,0.999
+2691,The Rolling Stones,MPEG audio file,Rock,Latin,Rock,1.0
+3152,Zeca Pagodinho,MPEG audio file,Latin,Latin,Latin,0.913
+224,Caetano Veloso,MPEG audio file,Latin,Latin,Latin,0.995
+3453,Fretwork,Protected AAC audio file,Classical,Classical,Classical,0.768
+2389,Red Hot Chili Peppers,MPEG audio file,Rock,Rock,Rock,0.587
+250,Chico Science & Nação Zumbi,MPEG audio file,Latin,Rock,Latin,0.999
+3251,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.668
+1490,Jimi Hendrix,MPEG audio file,Rock,Rock,Rock,0.839
+54,Alice In Chains,MPEG audio file,Rock,Rock,Rock,0.999
+3290,Scorpions,Protected AAC audio file,Rock,Rock,Rock,0.998
+1909,Miles Davis,MPEG audio file,Jazz,Jazz,Jazz,0.921
+1873,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+387,Marcos Valle,MPEG audio file,Latin,Latin,Latin,0.934
+3205,The Office,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.737
+1588,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+1568,Kiss,MPEG audio file,Rock,Rock,Rock,0.962
+770,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+831,Def Leppard,MPEG audio file,Rock,Rock,Rock,1.0
+214,Caetano Veloso,MPEG audio file,Latin,Rock,Latin,0.946
+2544,Stone Temple Pilots,MPEG audio file,Rock,Rock,Rock,0.918
+2365,Red Hot Chili Peppers,MPEG audio file,Alternative & Punk,Rock,Rock,0.569
+290,Cidade Negra,MPEG audio file,Other,Latin,Other,0.999
+1113,Eric Clapton,MPEG audio file,Latin,Rock,Latin,0.997
+574,Santana,MPEG audio file,Rock,Rock,Rock,0.98
+1379,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.516
+2949,U2,MPEG audio file,Rock,Rock,Rock,1.0
+1173,Guns N' Roses,Protected AAC audio file,Rock,Rock,Rock,0.998
+1874,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+1233,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.984
+2060,Os Paralamas Do Sucesso,MPEG audio file,Latin,Latin,Latin,0.967
+84,Apocalyptica,MPEG audio file,Metal,Rock,Metal,0.999
+2915,Lost,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.891
+1236,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.547
+1876,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+1007,Foo Fighters,MPEG audio file,Rock,Rock,Rock,1.0
+1126,Godsmack,MPEG audio file,Metal,Rock,Metal,1.0
+1696,Legião Urbana,MPEG audio file,Latin,Rock,Latin,0.999
+212,Caetano Veloso,MPEG audio file,Latin,Rock,Latin,0.992
+1932,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.999
+1585,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.989
+3267,U2,Protected AAC audio file,Other,Other,Other,0.999
+1754,Marillion,MPEG audio file,Rock,Rock,Rock,0.998
+960,Faith No More,MPEG audio file,Rock,Rock,Rock,0.999
+1049,Frank Sinatra,MPEG audio file,Other,Rock,Other,0.999
+357,Frank Zappa & Captain Beefheart,MPEG audio file,Rock,Rock,Rock,0.999
+3022,U2,MPEG audio file,Rock,Latin,Rock,1.0
+1880,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+1771,Marisa Monte,MPEG audio file,Latin,Latin,Latin,0.999
+2917,Lost,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.89
+2143,Paul D'Ianno,MPEG audio file,Rock,Rock,Rock,0.963
+347,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+3017,U2,MPEG audio file,Rock,Rock,Rock,0.971
+2069,Os Paralamas Do Sucesso,MPEG audio file,Latin,Latin,Latin,1.0
+2454,Skank,MPEG audio file,Rock,Rock,Rock,0.931
+3103,Van Halen,MPEG audio file,Rock,Rock,Rock,0.999
+1796,Men At Work,MPEG audio file,Rock,Rock,Rock,0.999
+56,Alice In Chains,MPEG audio file,Rock,Rock,Rock,0.999
+2757,Tim Maia,MPEG audio file,Latin,Rock,Latin,0.999
+2645,The Doors,MPEG audio file,Rock,Rock,Rock,0.953
+1640,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.961
+2371,Red Hot Chili Peppers,MPEG audio file,Alternative & Punk,Rock,Rock,0.608
+338,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+518,Chico Buarque,MPEG audio file,Latin,Latin,Latin,0.999
+1154,Guns N' Roses,Protected AAC audio file,Rock,Rock,Rock,0.999
+1084,Gilberto Gil,MPEG audio file,Other,Rock,Other,0.993
+1716,Lenny Kravitz,MPEG audio file,Rock,Rock,Rock,0.964
+3285,Ozzy Osbourne,Protected AAC audio file,Rock,Rock,Rock,0.999
+509,Gonzaguinha,MPEG audio file,Latin,Other,Latin,0.998
+1723,Lulu Santos,MPEG audio file,Latin,Latin,Latin,0.999
+1869,Metallica,MPEG audio file,Metal,Rock,Metal,0.957
+1916,Milton Nascimento,MPEG audio file,Latin,Rock,Latin,0.97
+2644,The Doors,MPEG audio file,Rock,Rock,Rock,0.998
+1607,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,0.986
+3383,Chris Cornell,Protected AAC audio file,Other,Other,Other,0.999
+2324,R.E.M.,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.997
+1990,Nirvana,MPEG audio file,Rock,Rock,Rock,0.999
+2795,Titãs,MPEG audio file,Alternative & Punk,Latin,Alternative & Punk,0.999
+623,Deep Purple,MPEG audio file,Rock,Rock,Rock,0.988
+1616,Led Zeppelin,MPEG audio file,Rock,Rock,Rock,1.0
+2346,Raul Seixas,MPEG audio file,Rock,Rock,Rock,1.0
+2918,Lost,Protected MPEG-4 video file,TV Shows,Other,Drama,0.631
+246,Chico Science & Nação Zumbi,MPEG audio file,Latin,Rock,Latin,0.999
+2617,The Cult,MPEG audio file,Rock,Rock,Rock,1.0
+640,Gene Krupa,MPEG audio file,Jazz,Latin,Jazz,0.998
+1888,Metallica,MPEG audio file,Metal,Rock,Metal,1.0
+2276,Queen,MPEG audio file,Rock,Rock,Rock,0.998
+2662,The Police,MPEG audio file,Rock,Rock,Rock,1.0
+378,Marcos Valle,MPEG audio file,Latin,Latin,Latin,0.935
+1938,Milton Nascimento,MPEG audio file,Latin,Latin,Latin,0.999
+794,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1411,Iron Maiden,MPEG audio file,Rock,Rock,Rock,0.527
+2712,The Tea Party,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.999
+2278,Queen,MPEG audio file,Rock,Rock,Rock,1.0
+163,Black Sabbath,MPEG audio file,Metal,Rock,Metal,0.999
+1877,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+2027,O Terço,MPEG audio file,Rock,Rock,Rock,0.998
+2153,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.819
+2996,U2,MPEG audio file,Rock,Rock,Rock,1.0
+90,Audioslave,MPEG audio file,Rock,Rock,Rock,0.998
+1027,Foo Fighters,MPEG audio file,Rock,Latin,Rock,0.999
+1856,Metallica,MPEG audio file,Metal,Rock,Metal,1.0
+665,Various Artists,MPEG audio file,Latin,Rock,Latin,0.925
+172,Body Count,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.994
+2838,Battlestar Galactica,Protected MPEG-4 video file,Other,Other,Other,0.727
+3272,U2,Protected AAC audio file,Other,Other,Other,0.999
+3341,Lost,Protected MPEG-4 video file,Drama,Drama,Drama,0.603
+2532,Stevie Ray Vaughan & Double Trouble,MPEG audio file,Blues,Rock,Blues,0.91
+2593,The Clash,MPEG audio file,Alternative & Punk,Rock,Alternative & Punk,0.998
+1733,Lulu Santos,MPEG audio file,Latin,Rock,Latin,0.999
+888,Elis Regina,MPEG audio file,Latin,Latin,Latin,0.999
+3188,The Office,Protected MPEG-4 video file,TV Shows,TV Shows,TV Shows,0.741
+2952,U2,MPEG audio file,Rock,Rock,Rock,1.0
+2964,U2,MPEG audio file,Rock,Rock,Rock,0.999
+1413,Iron Maiden,MPEG audio file,Rock,Other,Rock,0.557
+2983,U2,MPEG audio file,Rock,Rock,Rock,0.999
+735,Cássia Eller,MPEG audio file,Latin,Latin,Latin,0.999
+2204,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.934
+2101,Ozzy Osbourne,MPEG audio file,Metal,Rock,Metal,0.999
+2123,Page & Plant,MPEG audio file,Rock,Rock,Rock,1.0
+76,Antônio Carlos Jobim,MPEG audio file,Jazz,Jazz,Jazz,0.995
+1561,Judas Priest,MPEG audio file,Metal,Rock,Metal,0.999
+1781,Marvin Gaye,MPEG audio file,Other,Rock,Other,0.947
+2191,Pearl Jam,MPEG audio file,Rock,Rock,Rock,0.649
+777,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1996,Nirvana,MPEG audio file,Rock,Rock,Rock,1.0
+2385,Red Hot Chili Peppers,MPEG audio file,Rock,Other,Rock,0.588
+2172,Pearl Jam,MPEG audio file,Alternative & Punk,Rock,Rock,0.925
+2943,U2,MPEG audio file,Rock,Rock,Rock,0.999
+1693,Legião Urbana,MPEG audio file,Latin,Rock,Latin,0.998
+3027,U2,MPEG audio file,Rock,Latin,Rock,1.0
+1875,Metallica,MPEG audio file,Metal,Rock,Metal,0.999
+2974,U2,MPEG audio file,Rock,Rock,Rock,0.999
+2648,The Doors,MPEG audio file,Rock,Rock,Rock,1.0
+1105,Eric Clapton,MPEG audio file,Latin,Latin,Latin,0.997
+1381,Iron Maiden,MPEG audio file,Metal,Metal,Metal,0.493
+2024,O Terço,MPEG audio file,Rock,Rock,Rock,0.999
+1977,Mötley Crüe,MPEG audio file,Metal,Rock,Metal,0.937
+543,Deep Purple,MPEG audio file,Rock,Rock,Rock,1.0
+1496,Joe Satriani,Protected AAC audio file,Rock,Classical,Rock,0.995
+1528,Jota Quest,MPEG audio file,Latin,Rock,Latin,0.999
+3455,Amy Winehouse,Protected AAC audio file,Other,Other,Other,0.998
+515,Chico Buarque,MPEG audio file,Latin,Latin,Latin,0.999
