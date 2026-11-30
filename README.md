@@ -293,7 +293,7 @@ This work builds on the following prior work:
 ## 📬 Contact
 
 For inquiries, feel free to contact:
-nadeen.fathallah@ki.uni-stuttgart.de
+athish.aalla@gmail.com
 
 
 
